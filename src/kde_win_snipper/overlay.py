@@ -323,7 +323,21 @@ class SnipOverlay(QWidget):
         self._bar.move(max(8, x), 14)
         self._bar.raise_()
 
+    def _position_action_pill_below_bar(self) -> None:
+        self._position_bar()
+        self._set_bar_faded(False)
+        self._action_pill.adjustSize()
+        pw = self._action_pill.width()
+        px = max(12, (self.width() - pw) // 2)
+        py = self._bar.y() + self._bar.height() + 10
+        self._action_pill.move(px, py)
+        self._action_pill.setVisible(True)
+        self._action_pill.raise_()
+
     def _position_action_pill(self, anchor_rect: QRectF) -> None:
+        if self._mode in ("fullscreen", "window"):
+            self._position_action_pill_below_bar()
+            return
         self._action_pill.adjustSize()
         pw, ph = self._action_pill.width(), self._action_pill.height()
         px = int(round(anchor_rect.right() - pw))
@@ -341,6 +355,8 @@ class SnipOverlay(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._position_bar()
+        if self._action_pill.isVisible() and self._mode in ("fullscreen", "window"):
+            self._position_action_pill_below_bar()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -390,8 +406,11 @@ class SnipOverlay(QWidget):
         if not self._confirm_pill:
             self._commit_pending(open_editor=False)
             return
-        self._set_bar_faded(anchor_rect.intersects(self._bar_reserved_rect()))
-        self._position_action_pill(anchor_rect)
+        if self._mode in ("fullscreen", "window"):
+            self._position_action_pill_below_bar()
+        else:
+            self._set_bar_faded(anchor_rect.intersects(self._bar_reserved_rect()))
+            self._position_action_pill(anchor_rect)
         self.update()
 
     def _commit_pending(self, open_editor: bool) -> None:
@@ -417,13 +436,7 @@ class SnipOverlay(QWidget):
         self._pending_image = img
         self._has_selection = True
         self.readyForClipboard.emit(img)
-        self._action_pill.adjustSize()
-        self._action_pill.move(
-            (self.width() - self._action_pill.width()) // 2,
-            self.height() - self._action_pill.height() - 36,
-        )
-        self._action_pill.setVisible(True)
-        self._action_pill.raise_()
+        self._position_action_pill_below_bar()
         self.update()
 
     def _scale_factors(self) -> tuple[float, float]:
