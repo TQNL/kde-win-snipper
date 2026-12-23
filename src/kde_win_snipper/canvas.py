@@ -118,7 +118,13 @@ class MarkupCanvas(QWidget):
         self.update()
 
     def set_zoom(self, factor: float) -> None:
-        self._zoom = max(0.15, min(4.0, factor))
+        clamped = max(0.15, min(4.0, factor))
+        if abs(clamped - self._zoom) < 1e-4 and self.has_image():
+            expected_w = max(1, int(round(self._base_image.width() * clamped)))
+            expected_h = max(1, int(round(self._base_image.height() * clamped)))
+            if self.width() == expected_w and self.height() == expected_h:
+                return
+        self._zoom = clamped
         self._update_canvas_size()
         self.zoomChanged.emit(self._zoom)
         self.update()
@@ -127,10 +133,12 @@ class MarkupCanvas(QWidget):
         if not self.has_image():
             return
         iw, ih = self._base_image.width(), self._base_image.height()
+        if iw <= 0 or ih <= 0 or vp_size.width() <= 0 or vp_size.height() <= 0:
+            return
         pad = 40
         avail_w = max(120, vp_size.width() - pad)
         avail_h = max(120, vp_size.height() - pad)
-        self.set_zoom(min(1.0, avail_w / iw, avail_h / ih))
+        self.set_zoom(min(avail_w / iw, avail_h / ih))
 
     def _update_canvas_size(self) -> None:
         if not self.has_image():

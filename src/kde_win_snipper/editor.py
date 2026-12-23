@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from PyQt6.QtCore import QProcess, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QProcess, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QAction,
     QActionGroup,
@@ -67,6 +67,7 @@ class SnipEditorWindow(QMainWindow):
         self._selected_delay = int(self._cfg.get("delay_seconds", 0))
         self._ocr_proc: QProcess | None = None
         self._ocr_tmp: Path | None = None
+        self._auto_fit: bool = True
 
         self.setWindowTitle("Snipping Tool")
         self.resize(1060, 700)
@@ -90,10 +91,10 @@ class SnipEditorWindow(QMainWindow):
         QShortcut(QKeySequence.StandardKey.Redo, self, self._redo)
         QShortcut(QKeySequence("Ctrl+N"), self, self._trigger_new)
         QShortcut(QKeySequence("Ctrl+0"), self, self._fit_zoom)
-        QShortcut(QKeySequence("Ctrl+1"), self, lambda: self._canvas.set_zoom(1.0))
-        QShortcut(QKeySequence("Ctrl+="), self, lambda: self._canvas.set_zoom(self._canvas._zoom * 1.15))
-        QShortcut(QKeySequence("Ctrl++"), self, lambda: self._canvas.set_zoom(self._canvas._zoom * 1.15))
-        QShortcut(QKeySequence("Ctrl+-"), self, lambda: self._canvas.set_zoom(self._canvas._zoom / 1.15))
+        QShortcut(QKeySequence("Ctrl+1"), self, lambda: self._set_manual_zoom(1.0))
+        QShortcut(QKeySequence("Ctrl+="), self, lambda: self._set_manual_zoom(self._canvas._zoom * 1.15))
+        QShortcut(QKeySequence("Ctrl++"), self, lambda: self._set_manual_zoom(self._canvas._zoom * 1.15))
+        QShortcut(QKeySequence("Ctrl+-"), self, lambda: self._set_manual_zoom(self._canvas._zoom / 1.15))
 
     def _build_ui(self) -> None:
         central = QWidget(self)
@@ -314,6 +315,7 @@ class SnipEditorWindow(QMainWindow):
         self._canvas.contentMutated.connect(self._on_canvas_mutated)
         self._canvas.zoomChanged.connect(self._update_status)
         self._scroll.setWidget(self._canvas)
+        self._scroll.viewport().installEventFilter(self)
 
         self._welcome = QLabel(
             "Press  PrintScreen  or  Win + Shift + S  to capture\nor click  + New  above.",
@@ -359,6 +361,9 @@ class SnipEditorWindow(QMainWindow):
         sb.setContentsMargins(14, 0, 14, 0)
         self._status_left = QLabel("Ready", self._status_bar)
         self._status_right = QLabel("", self._status_bar)
+        self._status_right.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._status_right.setToolTip("Click or press Ctrl+0 to fit image to window")
+        self._status_right.installEventFilter(self)
         sb.addWidget(self._status_left)
         sb.addStretch(1)
         sb.addWidget(self._status_right)
@@ -626,6 +631,7 @@ class SnipEditorWindow(QMainWindow):
         self._scroll.setVisible(True)
         self._ocr_drawer.setVisible(False)
         self._canvas.set_image(img)
+        self._auto_fit = True
         self._set_tool("pen" if self._active_tool in ("crop", "none") else self._active_tool)
         QTimer.singleShot(0, self._fit_zoom)
         self._status_left.setText(f"{img.width()} × {img.height()} px")
@@ -649,7 +655,22 @@ class SnipEditorWindow(QMainWindow):
         super().closeEvent(event)
 
     def _fit_zoom(self) -> None:
+        self._auto_fit = True
         self._canvas.fit_to_viewport(self._scroll.viewport().size())
+
+    def _set_manual_zoom(self, factor: float) -> None:
+        self._auto_fit = False
+        self._canvas.set_zoom(factor)
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if obj is self._scroll.viewport() and event.type() == QEvent.Type.Resize:
+            if self._auto_fit and self._canvas.has_image():
+                self._canvas.fit_to_viewport(self._scroll.viewport().size())
+        elif obj is self._status_right and event.type() == QEvent.Type.MouseButtonRelease:
+            if self._canvas.has_image():
+                self._fit_zoom()
+                return True
+        return super().eventFilter(obj, event)
 
     def _update_status(self, zoom: float | None = None) -> None:
         if not self._canvas.has_image():
@@ -932,7 +953,7 @@ class SnipEditorWindow(QMainWindow):
     def wheelEvent(self, event: QWheelEvent) -> None:
         if (event.modifiers() & Qt.KeyboardModifier.ControlModifier) and self._canvas.has_image():
             delta = event.angleDelta().y()
-            self._canvas.set_zoom(self._canvas._zoom * (1.12 if delta > 0 else 1.0 / 1.12))
+            self._set_manual_zoom(self._canvas._zoom * (1.12 if delta > 0 else 1.0 / 1.12))
             event.accept()
             return
         super().wheelEvent(event)
