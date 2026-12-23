@@ -1,39 +1,52 @@
 # kde-win-snipper
 
-Faithful recreation of the **Windows 11 Snipping Tool (Image side)** for **KDE Plasma 6 Wayland** — built for clean Fluent Dark visual polish, zero floating toolbar clutter, native HiDPI accuracy, and instant (< 70 ms) capture speed.
+A lightweight recreation of the **Windows 11 Snipping Tool (image side)** for **KDE Plasma 6 Wayland**, focused on instant clipboard capture, an uncluttered Fluent overlay, and a compact markup editor.
 
-## Features
+## History & Context
 
-- **Authentic Windows 11 Top Capture Bar (`PrintScreen` / `Win + Shift + S`):**
-  - Compact centered Fluent Dark floating pill with crisp HiDPI vector icons and active `#60cdff` indicator pill:
-    - **Rectangle (`1`)** — drag & release for instant clipboard copy, live physical-pixel `W × H` badge, `Shift` for 1:1 square, right-click resets drag cleanly.
-    - **Freeform (`2`)** — smooth anti-aliased lasso cropped tightly with transparent alpha PNG.
-    - **Window (`3`)** — live hover highlight over open windows, single-click to capture.
-    - **Full-screen (`4`)** — single click captures entire native display.
-  - Auto-hides the top bar if you drag near the top edge so `y = 0` UI is never blocked.
-- **Native ~68 ms KWin `ScreenShot2` Backend:**
-  - Lightweight C++ Qt6 helper (`native/kde-win-snipper-capture.cpp`) talks directly to `org.kde.KWin.ScreenShot2` with `native-resolution=true` (full `2560×1600` physical pixels, zero XDG portal prompts, automatic fallback to `spectacle -f -b -n`).
-- **Warm Background Daemon (`kde-win-snipper.service`):**
-  - Keeps Qt initialized on a Unix socket (`$XDG_RUNTIME_DIR/kde-win-snipper/daemon.sock`) so pressing `PrintScreen` / `Win + Shift + S` freezes & dims the screen instantaneously.
-- **No Auto-Save by Default + Native KDE Toast:**
-  - Copies crisp PNG straight to the Wayland clipboard (`wl-copy --type image/png`) and shows a clean KDE notification with thumbnail and **Markup & Edit** / **Save As…** actions.
-- **Clean Windows 11 Dark Fluent Markup Editor:**
-  - Single unified top command bar (no scattered edge panels): `+ New`, capture delay (`0s / 3s / 5s / 10s`), **Ballpoint Pen**, **Highlighter**, **Stroke Eraser**, **Shapes** (`Arrow`, `Rectangle`, `Ellipse`, `Line`), interactive **Crop**, **Undo / Redo**, **Copy** (`Ctrl+C`), **Save As** (`Ctrl+S`), and settings popover (`···`).
+This tool was built during a move from Windows 11 to KDE Plasma 6 Wayland (Kubuntu 26.04 LTS). KDE's built-in Spectacle is capable (and stays untouched for screen recording), but its image-capture overlay felt busier than Windows 11's quick `Win + Shift + S` → drag → paste flow.
 
-## Quick Build & Install
+`kde-win-snipper` grew across three quick iterations to bridge that gap:
+
+- **`v1.0.0`** — Native C++ Qt6 helper talking directly to `org.kde.KWin.ScreenShot2` (fast, full-resolution Wayland capture without XDG portal popups, with automatic Spectacle fallback), a warm background daemon holding `KGlobalAccel` hotkeys, a centered Fluent capture bar, and clipboard-first PNG copy.
+- **`v1.1.0`** — Post-capture `Copied | Edit | Done` floating pill with adjustable handles, automatic KDE Light/Dark theme following, and a Windows 11-style markup editor (Pen, Highlighter, stroke-accurate Eraser, floating Shapes bar with Fill/Outline, Crop, optional `tesseract` OCR, and external image-editor handoff).
+- **`v1.2.0`** — Split the editor into modular components (`editor.py`, `canvas.py`, `widgets.py`), optimized hot paths (parallel capture/window query, tiled `QBrush` canvas, zero-copy CoW undo, cached HiDPI vector icons), and enlarged/sharpened the icons to match Windows 11 proportions at fractional scaling.
+
+## AI Disclosure
+
+This project was built collaboratively with AI coding assistants (primarily Gemini via Antigravity), which wrote the bulk of the code and automated checks under iterative human direction, requirements, visual feedback, and live testing on KDE Plasma 6 Wayland. Review the code before relying on it in your own setup, as it was tailored around one personal KDE Wayland workflow rather than broad multi-distro packaging.
+
+## What It Does
+
+- **Capture overlay (`Print` / `Win + Shift + S`):** Rectangle, Freeform (transparent PNG), Window, and Full-screen modes. Drag and release copies straight to the Wayland clipboard (`wl-copy`, no auto-save by default) and shows a compact `Copied | Edit | Done` bar plus a native KDE toast notification.
+- **Markup editor:** Light/Dark adaptive Windows 11 toolbar with Ballpoint Pen, Highlighter, Stroke Eraser (*Erase all ink*), Shapes (Rectangle, Ellipse, Line, Arrow with Fill/Outline/Opacity/Size popovers), interactive Crop, optional Text Actions OCR (`tesseract`), Undo/Redo, Save As, Copy, and external image-app handoff.
+- **Direct shortcuts:** `Alt + Print` captures the active window; `Meta + Print` / `Shift + Print` captures full screen straight to the clipboard.
+
+## Requirements & Build
+
+Tested on **Kubuntu 26.04 LTS (KDE Plasma 6.6, Wayland)**.
+
+- **Runtime:** Python 3, PyQt6, `python3-gi` (D-Bus/GLib), `wl-clipboard` (`wl-copy`), and optionally `tesseract-ocr` for Text Actions.
+- **Build (C++ `ScreenShot2` helper):** `g++`, `pkg-config`, `qt6-base-dev` (`Qt6Core`, `Qt6DBus`, `Qt6Gui`).
 
 ```bash
 make install
-systemctl --user enable --now kde-win-snipper.service
+kde-win-snipper --daemon
 ```
 
-## CLI Usage
+> **Note on `ScreenShot2`:** KWin restricts `org.kde.KWin.ScreenShot2` to binaries declared with `X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2` in a matching `.desktop` file. If not configured, the helper falls back automatically to `spectacle -f -b -n`.
+
+### CLI
 
 ```bash
-kde-win-snipper --snip              # Open Windows 11 capture bar (default)
+kde-win-snipper --snip              # Open capture overlay (default)
 kde-win-snipper --snip --mode window
-kde-win-snipper --active-window     # Instant active window -> clipboard
-kde-win-snipper --fullscreen        # Instant full screen -> clipboard
-kde-win-snipper --editor [file]     # Open clean Windows 11 markup editor
+kde-win-snipper --active-window     # Active window -> clipboard
+kde-win-snipper --fullscreen        # Full screen -> clipboard
+kde-win-snipper --editor [file]     # Open markup editor
 kde-win-snipper --daemon            # Run background daemon
 ```
+
+## License
+
+Licensed under the [MIT License](LICENSE).
