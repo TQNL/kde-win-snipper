@@ -10,7 +10,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon, QImage
 from PyQt6.QtWidgets import QApplication
 
-from .capture import capture_active_window, capture_workspace, list_visible_windows
+from .capture import capture_active_window, capture_workspace, capture_workspace_and_windows
 from .clipboard import copy_image_to_clipboard, default_screenshot_filename
 from .config import APP_NAME, last_snip_path, load_config
 from .daemon import run_daemon, send_daemon_command
@@ -81,8 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         ed.show()
         return app.exec()
 
-    windows = list_visible_windows()
-    cap = capture_workspace(include_cursor=include_cursor)
+    cap, windows = capture_workspace_and_windows(include_cursor=include_cursor)
     mode = payload.get("mode") or cfg.get("default_mode", "rectangle")
     overlay = SnipOverlay(
         cap,

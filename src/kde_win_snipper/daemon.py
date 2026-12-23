@@ -15,7 +15,7 @@ from PyQt6.QtGui import QIcon, QImage
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import QApplication, QFileDialog
 
-from .capture import capture_active_window, capture_workspace, list_visible_windows
+from .capture import capture_active_window, capture_workspace, capture_workspace_and_windows
 from .clipboard import (
     copy_image_to_clipboard,
     default_screenshot_filename,
@@ -179,8 +179,7 @@ class SnipperDaemon(QObject):
         cfg = load_config()
         include_cursor = bool(cfg.get("include_cursor", False))
         confirm_pill = (not return_to_editor) and bool(cfg.get("confirm_pill_after_snip", True))
-        windows = list_visible_windows()
-        cap = capture_workspace(include_cursor=include_cursor)
+        cap, windows = capture_workspace_and_windows(include_cursor=include_cursor)
 
         overlay = SnipOverlay(cap, windows=windows, initial_mode=mode, confirm_pill=confirm_pill)
         self._overlay = overlay

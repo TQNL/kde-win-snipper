@@ -1,4 +1,4 @@
-"""Faithful Windows 11 Fluent capture overlay with post-snip quick Edit | Done pill."""
+"""Faithful Windows 11 Fluent capture overlay with crisp larger icons & O(1) 4-rect dimming."""
 
 from __future__ import annotations
 
@@ -30,10 +30,11 @@ from .icons import make_icon
 from .theme import ThemePalette, current_palette
 
 MODES = ("rectangle", "freeform", "window", "fullscreen")
+_DIM_COLOR = QColor(0, 0, 0, 112)
 
 
 class _ModeButton(QPushButton):
-    """Windows 11 Fluent top-bar icon button with bottom accent indicator pill."""
+    """Windows 11 Fluent top-bar icon button (48x40, crisp 24px glyph, 18px accent pill)."""
 
     def __init__(self, icon_name: str, tooltip: str, pal: ThemePalette, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -42,9 +43,9 @@ class _ModeButton(QPushButton):
         self._hovered = False
         self._is_close = icon_name == "close"
         self._icon_name = icon_name
-        self.setIcon(make_icon(icon_name, pal.text, 20))
-        self.setIconSize(QSize(20, 20))
-        self.setFixedSize(42, 36)
+        self.setIcon(make_icon(icon_name, pal.text, 24))
+        self.setIconSize(QSize(24, 24))
+        self.setFixedSize(48, 40)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setToolTip(tooltip)
@@ -59,14 +60,14 @@ class _ModeButton(QPushButton):
     def enterEvent(self, event) -> None:
         self._hovered = True
         if self._is_close:
-            self.setIcon(make_icon(self._icon_name, "#ffffff", 20))
+            self.setIcon(make_icon(self._icon_name, "#ffffff", 24))
         self.update()
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:
         self._hovered = False
         if self._is_close:
-            self.setIcon(make_icon(self._icon_name, self._pal.text, 20))
+            self.setIcon(make_icon(self._icon_name, self._pal.text, 24))
         self.update()
         super().leaveEvent(event)
 
@@ -78,18 +79,18 @@ class _ModeButton(QPushButton):
         if self._is_close and self._hovered:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor("#c42b1c"))
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(r, 7, 7)
         elif self._active:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 30) if self._pal.is_dark else QColor(0, 0, 0, 18))
-            p.drawRoundedRect(r, 6, 6)
-            pill = QRectF((self.width() - 16) / 2.0, self.height() - 4.5, 16.0, 2.8)
+            p.drawRoundedRect(r, 7, 7)
+            pill = QRectF((self.width() - 18) / 2.0, self.height() - 4.8, 18.0, 3.0)
             p.setBrush(QColor(self._pal.accent))
-            p.drawRoundedRect(pill, 1.4, 1.4)
+            p.drawRoundedRect(pill, 1.5, 1.5)
         elif self._hovered:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 20) if self._pal.is_dark else QColor(0, 0, 0, 12))
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(r, 7, 7)
 
         p.end()
         super().paintEvent(event)
@@ -110,40 +111,39 @@ class _CaptureBar(QFrame):
             #CaptureBar {{
                 background-color: {pal.surface_rgba};
                 border: 1px solid {pal.border_strong};
-                border-radius: 10px;
+                border-radius: 11px;
             }}
             """
         )
 
         shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
+        shadow.setBlurRadius(26)
         shadow.setOffset(0, 6)
         shadow.setColor(QColor(0, 0, 0, pal.shadow_alpha))
         self.setGraphicsEffect(shadow)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(7, 5, 7, 5)
-        layout.setSpacing(3)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(4)
 
         self._buttons: dict[str, _ModeButton] = {}
-        specs = [
+        for key, tip in (
             ("rectangle", "Rectangle mode (1)"),
             ("freeform", "Freeform mode (2)"),
             ("window", "Window mode (3)"),
             ("fullscreen", "Full-screen mode (4)"),
-        ]
-        for key, tip in specs:
+        ):
             btn = _ModeButton(key, tip, pal, self)
             btn.clicked.connect(lambda _=False, m=key: self.modeSelected.emit(m))
             layout.addWidget(btn)
             self._buttons[key] = btn
 
         div = QFrame(self)
-        div.setFixedSize(1, 22)
+        div.setFixedSize(1, 26)
         div.setStyleSheet(f"background-color: {pal.divider}; border: none;")
-        layout.addSpacing(3)
+        layout.addSpacing(4)
         layout.addWidget(div)
-        layout.addSpacing(3)
+        layout.addSpacing(4)
 
         close_btn = _ModeButton("close", "Close (Esc)", pal, self)
         close_btn.clicked.connect(self.closeRequested.emit)
@@ -176,35 +176,31 @@ class _ActionPill(QFrame):
             }}
             QLabel#CopiedLbl {{
                 color: {pal.text_muted};
-                font-size: 12px;
+                font-size: 12.5px;
                 font-weight: 500;
-                padding: 0 4px 0 6px;
+                padding: 0 5px 0 8px;
                 background: transparent;
             }}
             QPushButton#EditBtn {{
                 background-color: transparent;
                 color: {pal.text};
                 border: 1px solid {pal.border};
-                border-radius: 6px;
-                padding: 5px 12px;
+                border-radius: 7px;
+                padding: 6px 13px;
                 font-size: 13px;
                 font-weight: 500;
             }}
-            QPushButton#EditBtn:hover {{
-                background-color: {pal.hover_bg};
-            }}
+            QPushButton#EditBtn:hover {{ background-color: {pal.hover_bg}; }}
             QPushButton#DoneBtn {{
                 background-color: {pal.accent};
                 color: {pal.accent_text};
                 border: none;
-                border-radius: 6px;
-                padding: 5px 13px;
+                border-radius: 7px;
+                padding: 6px 14px;
                 font-size: 13px;
                 font-weight: 600;
             }}
-            QPushButton#DoneBtn:hover {{
-                background-color: {pal.accent_hover};
-            }}
+            QPushButton#DoneBtn:hover {{ background-color: {pal.accent_hover}; }}
             """
         )
 
@@ -215,7 +211,7 @@ class _ActionPill(QFrame):
         self.setGraphicsEffect(shadow)
 
         row = QHBoxLayout(self)
-        row.setContentsMargins(7, 5, 7, 5)
+        row.setContentsMargins(8, 6, 8, 6)
         row.setSpacing(6)
 
         copied_lbl = QLabel("Copied", self)
@@ -224,8 +220,8 @@ class _ActionPill(QFrame):
 
         edit_btn = QPushButton(" Edit", self)
         edit_btn.setObjectName("EditBtn")
-        edit_btn.setIcon(make_icon("edit", pal.text, 15))
-        edit_btn.setIconSize(QSize(15, 15))
+        edit_btn.setIcon(make_icon("edit", pal.text, 18))
+        edit_btn.setIconSize(QSize(18, 18))
         edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         edit_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         edit_btn.setToolTip("Open in Snipping Tool editor (E)")
@@ -234,8 +230,8 @@ class _ActionPill(QFrame):
 
         done_btn = QPushButton(" Done", self)
         done_btn.setObjectName("DoneBtn")
-        done_btn.setIcon(make_icon("check", pal.accent_text, 15))
-        done_btn.setIconSize(QSize(15, 15))
+        done_btn.setIcon(make_icon("check", pal.accent_text, 18))
+        done_btn.setIconSize(QSize(18, 18))
         done_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         done_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         done_btn.setToolTip("Finish — already copied to clipboard (Enter / Esc)")
@@ -280,6 +276,14 @@ class SnipOverlay(QWidget):
         self._hovered_win: WindowBox | None = None
         self._pending_image: QImage | None = None
         self._bar_faded = False
+
+        # Pre-cached badge fonts & metrics (zero allocation during 120 Hz repaints)
+        self._badge_font = QFont("Noto Sans", 9)
+        self._badge_font.setWeight(QFont.Weight.Medium)
+        self._badge_fm = QFontMetrics(self._badge_font)
+        self._win_font = QFont("Noto Sans", 9)
+        self._win_font.setWeight(QFont.Weight.DemiBold)
+        self._win_fm = QFontMetrics(self._win_font)
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -326,10 +330,10 @@ class SnipOverlay(QWidget):
         py = int(round(anchor_rect.bottom() + 10))
         if py + ph > self.height() - 12:
             py = int(round(anchor_rect.top() - ph - 10))
-        if py < 70:
+        if py < 76:
             py = int(round(anchor_rect.bottom() - ph - 12))
         px = max(12, min(self.width() - pw - 12, px))
-        py = max(70, min(self.height() - ph - 12, py))
+        py = max(76, min(self.height() - ph - 12, py))
         self._action_pill.move(px, py)
         self._action_pill.setVisible(True)
         self._action_pill.raise_()
@@ -386,7 +390,6 @@ class SnipOverlay(QWidget):
         if not self._confirm_pill:
             self._commit_pending(open_editor=False)
             return
-        # Keep top bar faded if selection overlaps it so top-edge snips stay unobstructed
         self._set_bar_faded(anchor_rect.intersects(self._bar_reserved_rect()))
         self._position_action_pill(anchor_rect)
         self.update()
@@ -405,7 +408,7 @@ class SnipOverlay(QWidget):
         self._bar.set_mode("fullscreen")
         self._sel_rect = QRectF(self.rect())
         self.setCursor(Qt.CursorShape.ArrowCursor)
-        img = self._capture.image.copy()
+        img = self._capture.image
         if not self._confirm_pill:
             self._pending_image = img
             self.readyForClipboard.emit(img)
@@ -424,22 +427,17 @@ class SnipOverlay(QWidget):
         self.update()
 
     def _scale_factors(self) -> tuple[float, float]:
-        w = max(1, self.width())
-        h = max(1, self.height())
-        return self._capture.image.width() / float(w), self._capture.image.height() / float(h)
+        return self._capture.image.width() / float(max(1, self.width())), self._capture.image.height() / float(max(1, self.height()))
 
     def _current_rect_logical(self) -> QRectF:
         x1, y1 = self._start_pt.x(), self._start_pt.y()
         x2, y2 = self._current_pt.x(), self._current_pt.y()
-        mods = QGuiApplication.keyboardModifiers()
-        if mods & Qt.KeyboardModifier.ShiftModifier:
-            dx = x2 - x1
-            dy = y2 - y1
+        if QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
+            dx, dy = x2 - x1, y2 - y1
             side = max(abs(dx), abs(dy))
             x2 = x1 + (side if dx >= 0 else -side)
             y2 = y1 + (side if dy >= 0 else -side)
-        rect = QRectF(QPointF(x1, y1), QPointF(x2, y2)).normalized()
-        return rect.intersected(QRectF(0, 0, self.width(), self.height()))
+        return QRectF(QPointF(x1, y1), QPointF(x2, y2)).normalized().intersected(QRectF(0, 0, self.width(), self.height()))
 
     def _crop_logical_rect(self, logical_rect: QRectF) -> QImage | None:
         if logical_rect.width() < 2 or logical_rect.height() < 2:
@@ -471,32 +469,26 @@ class SnipOverlay(QWidget):
         if bounds.width() < 3 or bounds.height() < 3:
             return None
 
-        out = QImage(bounds.size(), QImage.Format.Format_ARGB32)
+        out = QImage(bounds.size(), QImage.Format.Format_ARGB32_Premultiplied)
         out.fill(Qt.GlobalColor.transparent)
         p = QPainter(out)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        shifted = path.translated(-bounds.left(), -bounds.top())
-        p.setClipPath(shifted)
+        p.setClipPath(path.translated(-bounds.left(), -bounds.top()))
         p.drawImage(-bounds.left(), -bounds.top(), self._capture.image)
         p.end()
         return out, logical_path.boundingRect()
 
     def _update_hovered_window(self, pos: QPointF | QPoint) -> None:
         px, py = int(pos.x()), int(pos.y())
-        found = None
-        for win in self._windows:
-            if win.rect.contains(px, py):
-                found = win
-                break
+        found = next((w for w in self._windows if w.rect.contains(px, py)), None)
         if found is not self._hovered_win:
             self._hovered_win = found
             self.update()
 
     def _set_bar_faded(self, faded: bool) -> None:
-        if self._bar_faded == faded:
-            return
-        self._bar_faded = faded
-        self._bar.setVisible(not faded)
+        if self._bar_faded != faded:
+            self._bar_faded = faded
+            self._bar.setVisible(not faded)
 
     def _hit_rect_handle(self, pos: QPointF) -> str | None:
         if not (self._has_selection and self._mode == "rectangle"):
@@ -506,7 +498,6 @@ class SnipOverlay(QWidget):
         for name, corner in (("tl", r.topLeft()), ("tr", r.topRight()), ("bl", r.bottomLeft()), ("br", r.bottomRight())):
             if abs(pos.x() - corner.x()) <= tol and abs(pos.y() - corner.y()) <= tol:
                 return name
-        # Edge resize zones (N / S / W / E)
         if r.left() + tol < pos.x() < r.right() - tol:
             if abs(pos.y() - r.top()) <= tol:
                 return "t"
@@ -517,13 +508,10 @@ class SnipOverlay(QWidget):
                 return "l"
             if abs(pos.x() - r.right()) <= tol:
                 return "r"
-        if r.contains(pos):
-            return "move"
-        return None
+        return "move" if r.contains(pos) else None
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
-        mods = event.modifiers()
         if key == Qt.Key.Key_Escape:
             self._cancel_or_done()
             return
@@ -534,21 +522,12 @@ class SnipOverlay(QWidget):
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
                 self._commit_pending(open_editor=False)
                 return
-        if key == Qt.Key.Key_1:
-            self._on_mode_selected("rectangle")
+        mode_map = {Qt.Key.Key_1: "rectangle", Qt.Key.Key_2: "freeform", Qt.Key.Key_3: "window", Qt.Key.Key_4: "fullscreen"}
+        if key in mode_map:
+            self._on_mode_selected(mode_map[key])
             return
-        if key == Qt.Key.Key_2:
-            self._on_mode_selected("freeform")
-            return
-        if key == Qt.Key.Key_3:
-            self._on_mode_selected("window")
-            return
-        if key == Qt.Key.Key_4:
-            self._select_fullscreen()
-            return
-        if key == Qt.Key.Key_M and (mods & Qt.KeyboardModifier.AltModifier):
-            idx = (MODES.index(self._mode) + 1) % 3
-            self._on_mode_selected(MODES[idx])
+        if key == Qt.Key.Key_M and (event.modifiers() & Qt.KeyboardModifier.AltModifier):
+            self._on_mode_selected(MODES[(MODES.index(self._mode) + 1) % 3])
             return
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self._mode == "window" and self._hovered_win is not None:
@@ -616,7 +595,7 @@ class SnipOverlay(QWidget):
         self._current_pt = pos
         if self._mode == "freeform":
             self._freeform_pts = [pos]
-        if pos.y() < 86:
+        if pos.y() < 90:
             self._set_bar_faded(True)
         self.update()
 
@@ -662,18 +641,18 @@ class SnipOverlay(QWidget):
 
         if self._has_selection and self._mode == "rectangle":
             h = self._hit_rect_handle(pos)
-            if h in ("tl", "br"):
-                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-            elif h in ("tr", "bl"):
-                self.setCursor(Qt.CursorShape.SizeBDiagCursor)
-            elif h in ("t", "b"):
-                self.setCursor(Qt.CursorShape.SizeVerCursor)
-            elif h in ("l", "r"):
-                self.setCursor(Qt.CursorShape.SizeHorCursor)
-            elif h == "move":
-                self.setCursor(Qt.CursorShape.SizeAllCursor)
-            else:
-                self.setCursor(Qt.CursorShape.ArrowCursor)
+            cursor_map = {
+                "tl": Qt.CursorShape.SizeFDiagCursor,
+                "br": Qt.CursorShape.SizeFDiagCursor,
+                "tr": Qt.CursorShape.SizeBDiagCursor,
+                "bl": Qt.CursorShape.SizeBDiagCursor,
+                "t": Qt.CursorShape.SizeVerCursor,
+                "b": Qt.CursorShape.SizeVerCursor,
+                "l": Qt.CursorShape.SizeHorCursor,
+                "r": Qt.CursorShape.SizeHorCursor,
+                "move": Qt.CursorShape.SizeAllCursor,
+            }
+            self.setCursor(cursor_map.get(h, Qt.CursorShape.ArrowCursor))
             return
 
         if self._mode == "window" and not self._has_selection:
@@ -686,11 +665,9 @@ class SnipOverlay(QWidget):
         if self._mode == "freeform":
             if not self._freeform_pts or (pos - self._freeform_pts[-1]).manhattanLength() >= 2.0:
                 self._freeform_pts.append(pos)
-        if self._mode == "rectangle":
-            r = self._current_rect_logical()
-            self._set_bar_faded(r.intersects(self._bar_reserved_rect()))
+            self._set_bar_faded(pos.y() < 86)
         else:
-            self._set_bar_faded(pos.y() < 80)
+            self._set_bar_faded(self._current_rect_logical().intersects(self._bar_reserved_rect()))
         self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -730,41 +707,58 @@ class SnipOverlay(QWidget):
         self._freeform_pts.clear()
         self.update()
 
+    def _fill_dim_outside_rect(self, p: QPainter, hole: QRectF) -> None:
+        """Fast O(1) 4-rectangle dim fill (avoids expensive QPainterPath.subtracted at 120 Hz)."""
+        w, h = float(self.width()), float(self.height())
+        top = max(0.0, hole.top())
+        bot = min(h, hole.bottom())
+        left = max(0.0, hole.left())
+        right = min(w, hole.right())
+        if top > 0:
+            p.fillRect(QRectF(0, 0, w, top), _DIM_COLOR)
+        if bot < h:
+            p.fillRect(QRectF(0, bot, w, h - bot), _DIM_COLOR)
+        if left > 0 and bot > top:
+            p.fillRect(QRectF(0, top, left, bot - top), _DIM_COLOR)
+        if right < w and bot > top:
+            p.fillRect(QRectF(right, top, w - right, bot - top), _DIM_COLOR)
+
     def paintEvent(self, event) -> None:
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-
         p.drawImage(self.rect(), self._capture.image)
 
-        full_path = QPainterPath()
-        full_path.addRect(QRectF(self.rect()))
-        cutout: QPainterPath | None = None
         sel_rect: QRectF | None = None
+        cutout: QPainterPath | None = None
 
-        if self._mode == "rectangle" and (self._dragging or self._has_selection):
-            sel_rect = self._current_rect_logical() if self._dragging else self._sel_rect
-            if sel_rect.width() >= 1 and sel_rect.height() >= 1:
-                cutout = QPainterPath()
-                cutout.addRect(sel_rect)
-        elif self._mode == "freeform" and (self._dragging or self._has_selection) and len(self._freeform_pts) >= 2:
-            cutout = QPainterPath(self._freeform_pts[0])
-            for pt in self._freeform_pts[1:]:
-                cutout.lineTo(pt)
-            cutout.closeSubpath()
-        elif self._mode == "window":
-            if self._has_selection and not self._sel_rect.isEmpty():
-                sel_rect = self._sel_rect
-                cutout = QPainterPath()
-                cutout.addRoundedRect(sel_rect, 8, 8)
-            elif self._hovered_win is not None:
-                sel_rect = QRectF(self._hovered_win.rect).intersected(QRectF(self.rect()))
-                cutout = QPainterPath()
-                cutout.addRoundedRect(sel_rect, 8, 8)
+        if self._mode == "rectangle":
+            if self._dragging or self._has_selection:
+                sel_rect = self._current_rect_logical() if self._dragging else self._sel_rect
+            if sel_rect is not None and sel_rect.width() >= 1 and sel_rect.height() >= 1:
+                self._fill_dim_outside_rect(p, sel_rect)
+            else:
+                p.fillRect(self.rect(), _DIM_COLOR)
         elif self._mode == "fullscreen" and self._has_selection:
-            cutout = full_path
+            pass  # Un-dimmed full screen preview
+        else:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            full_path = QPainterPath()
+            full_path.addRect(QRectF(self.rect()))
+            if self._mode == "freeform" and (self._dragging or self._has_selection) and len(self._freeform_pts) >= 2:
+                cutout = QPainterPath(self._freeform_pts[0])
+                for pt in self._freeform_pts[1:]:
+                    cutout.lineTo(pt)
+                cutout.closeSubpath()
+            elif self._mode == "window":
+                if self._has_selection and not self._sel_rect.isEmpty():
+                    sel_rect = self._sel_rect
+                elif self._hovered_win is not None:
+                    sel_rect = QRectF(self._hovered_win.rect).intersected(QRectF(self.rect()))
+                if sel_rect is not None:
+                    cutout = QPainterPath()
+                    cutout.addRoundedRect(sel_rect, 8, 8)
+            p.fillPath(full_path.subtracted(cutout) if cutout is not None else full_path, _DIM_COLOR)
 
-        dim_path = full_path.subtracted(cutout) if cutout is not None else full_path
-        p.fillPath(dim_path, QColor(0, 0, 0, 112))
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
         if self._mode == "rectangle" and sel_rect is not None and sel_rect.width() >= 2 and sel_rect.height() >= 2:
             p.setPen(QPen(QColor(0, 0, 0, 140), 2.6))
@@ -777,8 +771,7 @@ class SnipOverlay(QWidget):
                 p.setBrush(QColor("#ffffff"))
                 p.setPen(QPen(QColor(self._pal.accent), 1.6))
                 for c in (sel_rect.topLeft(), sel_rect.topRight(), sel_rect.bottomLeft(), sel_rect.bottomRight()):
-                    p.drawEllipse(c, 4.5, 4.5)
-                # Subtle midpoint edge pills when box is wide/tall enough
+                    p.drawEllipse(c, 4.8, 4.8)
                 if sel_rect.width() >= 60:
                     mx = sel_rect.center().x()
                     p.drawRoundedRect(QRectF(mx - 8, sel_rect.top() - 2.5, 16, 5), 2.5, 2.5)
@@ -812,15 +805,12 @@ class SnipOverlay(QWidget):
         p.end()
 
     def _draw_badge(self, p: QPainter, text: str, anchor_rect: QRectF, prefer_top: bool = False) -> None:
-        font = QFont("Noto Sans", 9)
-        font.setWeight(QFont.Weight.Medium)
-        p.setFont(font)
-        fm = QFontMetrics(font)
-        bw, bh = fm.horizontalAdvance(text) + 14, fm.height() + 8
+        p.setFont(self._badge_font)
+        bw, bh = self._badge_fm.horizontalAdvance(text) + 14, self._badge_fm.height() + 8
         if prefer_top:
             bx = anchor_rect.left()
             by = anchor_rect.top() - bh - 8
-            if by < 70:
+            if by < 76:
                 by = anchor_rect.top() + 8
                 bx = anchor_rect.left() + 8
         else:
@@ -840,14 +830,11 @@ class SnipOverlay(QWidget):
         p.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
 
     def _draw_window_label(self, p: QPainter, text: str, win_rect: QRectF) -> None:
-        font = QFont("Noto Sans", 9)
-        font.setWeight(QFont.Weight.DemiBold)
-        p.setFont(font)
-        fm = QFontMetrics(font)
-        bw = fm.horizontalAdvance(text) + 18
-        bh = fm.height() + 10
+        p.setFont(self._win_font)
+        bw = self._win_fm.horizontalAdvance(text) + 18
+        bh = self._win_fm.height() + 10
         bx = max(12.0, min(self.width() - bw - 12.0, win_rect.left() + 12.0))
-        by = max(72.0, win_rect.top() + 12.0)
+        by = max(78.0, win_rect.top() + 12.0)
         badge = QRectF(bx, by, bw, bh)
         p.setPen(QPen(QColor(96, 205, 255, 160), 1.0))
         p.setBrush(QColor(28, 28, 28, 235))

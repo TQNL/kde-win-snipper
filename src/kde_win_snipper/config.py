@@ -1,4 +1,4 @@
-"""Configuration and runtime paths for kde-win-snipper."""
+"""Configuration and runtime paths for kde-win-snipper (mtime-cached)."""
 
 from __future__ import annotations
 
@@ -13,15 +13,17 @@ APP_NAME = "Snipping Tool"
 DEFAULT_CONFIG: dict[str, Any] = {
     "default_mode": "rectangle",
     "theme": "auto",  # "auto" (follows KDE Light/Dark), "light", "dark"
-    "confirm_pill_after_snip": True,  # Show quick Edit | Done pill right after release (already on clipboard)
+    "confirm_pill_after_snip": True,
     "show_toast": True,
     "open_editor_after_snip": False,
-    "auto_copy_edits": True,  # Automatically keep Wayland clipboard synced when editing
+    "auto_copy_edits": True,
     "auto_save": False,
     "auto_save_dir": str(Path.home() / "Pictures" / "Screenshots"),
     "include_cursor": False,
     "delay_seconds": 0,
 }
+
+_cfg_cache: tuple[int, dict[str, Any]] | None = None
 
 
 def config_dir() -> Path:
@@ -51,20 +53,32 @@ def last_snip_path() -> Path:
 
 
 def load_config() -> dict[str, Any]:
-    cfg = dict(DEFAULT_CONFIG)
+    global _cfg_cache
     p = config_path()
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                cfg.update(data)
-        except Exception:
-            pass
-    return cfg
+    try:
+        mtime = p.stat().st_mtime_ns
+    except OSError:
+        return dict(DEFAULT_CONFIG)
+    if _cfg_cache is not None and _cfg_cache[0] == mtime:
+        return dict(_cfg_cache[1])
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            cfg.update(data)
+    except Exception:
+        pass
+    _cfg_cache = (mtime, cfg)
+    return dict(cfg)
 
 
 def save_config(cfg: dict[str, Any]) -> None:
+    global _cfg_cache
     p = config_path()
     merged = dict(DEFAULT_CONFIG)
     merged.update(cfg)
     p.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
+    try:
+        _cfg_cache = (p.stat().st_mtime_ns, merged)
+    except OSError:
+        _cfg_cache = None
