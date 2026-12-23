@@ -44,7 +44,6 @@ def _load_ksnp(path: Path) -> CaptureResult:
     if len(pixel_bytes) < stride * height:
         raise RuntimeError("Truncated KSNP pixel payload")
     fmt = QImage.Format(fmt_val)
-    # Copy ensures QImage owns its pixel buffer cleanly after temp bytes are GC'd.
     img = QImage(pixel_bytes, width, height, stride, fmt).copy()
     if img.format() != QImage.Format.Format_ARGB32:
         img = img.convertToFormat(QImage.Format.Format_ARGB32)
@@ -156,11 +155,11 @@ def list_visible_windows() -> list[WindowBox]:
                     title=title or app or "Window",
                     app_name=app,
                     rect=QRect(x, y, width, height),
-                    z_index=int(w.get("z_index", 999)),
+                    z_index=int(w.get("z_index", 0)),
                 )
             )
-        # Smaller z_index is frontmost in cua-driver list_windows
-        boxes.sort(key=lambda b: b.z_index)
+        # Higher z_index is frontmost in KWin / cua-driver list_windows
+        boxes.sort(key=lambda b: b.z_index, reverse=True)
         return boxes
     except Exception:
         return []

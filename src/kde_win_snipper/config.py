@@ -12,8 +12,11 @@ APP_NAME = "Snipping Tool"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "default_mode": "rectangle",
+    "theme": "auto",  # "auto" (follows KDE Light/Dark), "light", "dark"
+    "confirm_pill_after_snip": True,  # Show quick Edit | Done pill right after release (already on clipboard)
     "show_toast": True,
     "open_editor_after_snip": False,
+    "auto_copy_edits": True,  # Automatically keep Wayland clipboard synced when editing
     "auto_save": False,
     "auto_save_dir": str(Path.home() / "Pictures" / "Screenshots"),
     "include_cursor": False,

@@ -1,12 +1,12 @@
-"""Windows-11-style post-snip toast notification via KDE D-Bus org.freedesktop.Notifications."""
+"""Windows-11-style post-snip toast notification via exact D-Bus (susssasa{sv}i) signature."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+import sys
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
-from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+from PyQt6.QtDBus import QDBusConnection
 
 
 class ToastNotifier(QObject):
@@ -17,12 +17,12 @@ class ToastNotifier(QObject):
         super().__init__(parent)
         self._last_id: int = 0
         self._notif_paths: dict[int, str] = {}
-        self._connected = False
+        self._gio_bus = None
         self._connect_signals()
 
     def _connect_signals(self) -> None:
-        bus = QDBusConnection.sessionBus()
-        self._connected = bus.connect(
+        # ActionInvoked has D-Bus signature (us) — uint32 + string
+        QDBusConnection.sessionBus().connect(
             "org.freedesktop.Notifications",
             "/org/freedesktop/Notifications",
             "org.freedesktop.Notifications",
@@ -30,7 +30,7 @@ class ToastNotifier(QObject):
             self._on_action_invoked,
         )
 
-    @pyqtSlot(int, str)
+    @pyqtSlot("uint", str)
     def _on_action_invoked(self, notif_id: int, action_key: str) -> None:
         path = self._notif_paths.get(int(notif_id))
         if not path:
@@ -41,46 +41,52 @@ class ToastNotifier(QObject):
             self.saveRequested.emit(path)
 
     def show_snip_copied(self, image_path: Path, width: int, height: int) -> None:
-        iface = QDBusInterface(
-            "org.freedesktop.Notifications",
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-            QDBusConnection.sessionBus(),
-        )
-        if not iface.isValid():
-            return
+        try:
+            from gi.repository import Gio, GLib
 
-        actions = [
-            "default", "Edit",
-            "edit", "Markup & Edit",
-            "save", "Save As…",
-        ]
-        hints = {
-            "desktop-entry": "kde-win-snipper",
-            "image-path": str(image_path),
-            "transient": True,
-            "urgency": 1,
-        }
-        reply = iface.call(
-            "Notify",
-            "Snipping Tool",
-            self._last_id,
-            "kde-win-snipper",
-            "Snip copied to clipboard",
-            f"{width} × {height} px — Click to mark up or save",
-            actions,
-            hints,
-            5000,
-        )
-        if reply.type() == QDBusMessage.MessageType.ReplyMessage and reply.arguments():
-            try:
-                nid = int(reply.arguments()[0])
-                self._last_id = nid
-                self._notif_paths[nid] = str(image_path)
-                # Keep map bounded
-                if len(self._notif_paths) > 16:
-                    oldest = sorted(self._notif_paths.keys())[:-8]
-                    for k in oldest:
-                        self._notif_paths.pop(k, None)
-            except Exception:
-                pass
+            if self._gio_bus is None:
+                self._gio_bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+            actions = [
+                "default", "Edit",
+                "edit", "Markup & Edit",
+                "save", "Save As…",
+            ]
+            hints = {
+                "desktop-entry": GLib.Variant("s", "kde-win-snipper"),
+                "image-path": GLib.Variant("s", str(image_path)),
+                "transient": GLib.Variant("b", True),
+                "urgency": GLib.Variant("y", 1),
+            }
+            params = GLib.Variant(
+                "(susssasa{sv}i)",
+                (
+                    "Snipping Tool",
+                    int(self._last_id),
+                    "kde-win-snipper",
+                    "Snip copied to clipboard",
+                    f"{width} × {height} px — Click to mark up or save",
+                    actions,
+                    hints,
+                    5000,
+                ),
+            )
+            res = self._gio_bus.call_sync(
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "Notify",
+                params,
+                GLib.VariantType("(u)"),
+                Gio.DBusCallFlags.NONE,
+                3000,
+                None,
+            )
+            nid = int(res.unpack()[0])
+            self._last_id = nid
+            self._notif_paths[nid] = str(image_path)
+            if len(self._notif_paths) > 16:
+                for k in sorted(self._notif_paths.keys())[:-8]:
+                    self._notif_paths.pop(k, None)
+        except Exception as exc:
+            print(f"[kde-win-snipper] Toast notify warning: {exc}", file=sys.stderr, flush=True)

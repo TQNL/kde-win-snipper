@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QApplication
 
 from .capture import capture_active_window, capture_workspace, list_visible_windows
 from .clipboard import copy_image_to_clipboard, default_screenshot_filename
-from .config import APP_NAME, load_config
+from .config import APP_NAME, last_snip_path, load_config
 from .daemon import run_daemon, send_daemon_command
 from .editor import SnipEditorWindow
 from .notify import ToastNotifier
@@ -38,7 +38,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.daemon:
         return run_daemon()
 
-    # Determine action
     if args.fullscreen:
         payload = {"action": "fullscreen", "delay": args.delay}
     elif args.active_window:
@@ -48,11 +47,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         payload = {"action": "snip", "mode": args.mode, "delay": args.delay}
 
-    # Instant path: hand off to warm background daemon (< 5 ms IPC)
     if not args.standalone and send_daemon_command(payload):
         return 0
 
-    # Standalone fallback when daemon is not running
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName("kde-win-snipper")
@@ -84,19 +81,29 @@ def main(argv: list[str] | None = None) -> int:
         ed.show()
         return app.exec()
 
-    # Standalone overlay
     windows = list_visible_windows()
     cap = capture_workspace(include_cursor=include_cursor)
     mode = payload.get("mode") or cfg.get("default_mode", "rectangle")
-    overlay = SnipOverlay(cap, windows=windows, initial_mode=mode)
+    overlay = SnipOverlay(
+        cap,
+        windows=windows,
+        initial_mode=mode,
+        confirm_pill=bool(cfg.get("confirm_pill_after_snip", True)),
+    )
+    # Keep strong reference to editor in standalone mode so Qt doesn't GC it after callback returns
+    holder: dict[str, object] = {}
 
-    def on_captured(img: QImage) -> None:
-        cache_path = copy_image_to_clipboard(img)
+    def on_ready(img: QImage) -> None:
+        copy_image_to_clipboard(img)
+
+    def on_captured(img: QImage, open_editor: bool) -> None:
+        cache_path = last_snip_path() if last_snip_path().exists() else copy_image_to_clipboard(img)
         if cfg.get("auto_save", False):
             target = default_screenshot_filename(cfg.get("auto_save_dir", str(Path.home() / "Pictures" / "Screenshots")))
             img.save(str(target), "PNG")
-        if cfg.get("open_editor_after_snip", False):
+        if open_editor or cfg.get("open_editor_after_snip", False):
             ed = SnipEditorWindow()
+            holder["editor"] = ed
             ed.load_image(img)
             ed.show()
             return
@@ -104,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
             ToastNotifier().show_snip_copied(cache_path, img.width(), img.height())
         QTimer.singleShot(150, app.quit)
 
+    overlay.readyForClipboard.connect(on_ready)
     overlay.captured.connect(on_captured)
     overlay.cancelled.connect(app.quit)
     overlay.showFullScreen()
