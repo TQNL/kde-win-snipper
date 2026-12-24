@@ -196,8 +196,9 @@ class SnipperDaemon(QObject):
             self._on_image_captured(img, action=eff_action, already_copied=True)
 
         def on_cancelled() -> None:
+            dismissed_by_focus_loss = bool(getattr(overlay, "_dismissed_by_focus_loss", False))
             self._overlay = None
-            if return_to_editor and self._editor is not None:
+            if return_to_editor and not dismissed_by_focus_loss and self._editor is not None:
                 self._editor.show()
                 self._editor.activateWindow()
 

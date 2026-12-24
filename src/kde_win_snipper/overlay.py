@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
+    QCloseEvent,
     QColor,
     QCursor,
     QFont,
@@ -287,6 +288,9 @@ class SnipOverlay(QWidget):
         self._hovered_win: WindowBox | None = None
         self._pending_image: QImage | None = None
         self._bar_faded = False
+        self._closing = False
+        self._armed_for_deactivate = False
+        self._dismissed_by_focus_loss = False
 
         # Pre-cached badge fonts & metrics (zero allocation during 120 Hz repaints)
         self._badge_font = QFont("Noto Sans", 9)
@@ -320,6 +324,10 @@ class SnipOverlay(QWidget):
         self._action_pill.doneClicked.connect(lambda: self._commit_pending("done"))
 
         self._position_bar()
+
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.applicationStateChanged.connect(self._on_app_state_changed)
 
         if self._mode == "window":
             self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -376,8 +384,54 @@ class SnipOverlay(QWidget):
         self.activateWindow()
         self.raise_()
         self.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+        if self.isActiveWindow():
+            self._armed_for_deactivate = True
+        else:
+            QTimer.singleShot(250, self._arm_deactivate)
         if self._mode == "window":
             self._update_hovered_window(self.mapFromGlobal(QCursor.pos()))
+
+    def _arm_deactivate(self) -> None:
+        if not self._closing and self.isVisible():
+            self._armed_for_deactivate = True
+
+    def _on_app_state_changed(self, state: Qt.ApplicationState) -> None:
+        if self._closing or not self.isVisible():
+            return
+        if state == Qt.ApplicationState.ApplicationActive:
+            self._armed_for_deactivate = True
+        elif self._armed_for_deactivate:
+            self._dismiss_on_focus_loss()
+
+    def changeEvent(self, event: QEvent) -> None:
+        et = event.type()
+        if et == QEvent.Type.WindowActivate:
+            self._armed_for_deactivate = True
+        elif et == QEvent.Type.WindowDeactivate:
+            if self._armed_for_deactivate and not self._closing and self.isVisible():
+                self._dismiss_on_focus_loss()
+        elif et == QEvent.Type.WindowStateChange:
+            if self._armed_for_deactivate and not self._closing and self.isMinimized():
+                self._dismiss_on_focus_loss()
+        super().changeEvent(event)
+
+    def _dismiss_on_focus_loss(self) -> None:
+        if self._closing:
+            return
+        self._dismissed_by_focus_loss = True
+        self._cancel_or_done()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        app = QGuiApplication.instance()
+        if app is not None:
+            try:
+                app.applicationStateChanged.disconnect(self._on_app_state_changed)
+            except (TypeError, RuntimeError):
+                pass
+        if not self._closing:
+            self._closing = True
+            self.cancelled.emit()
+        super().closeEvent(event)
 
     def _clear_selection(self) -> None:
         self._has_selection = False
@@ -404,9 +458,12 @@ class SnipOverlay(QWidget):
         self.update()
 
     def _cancel_or_done(self) -> None:
+        if self._closing:
+            return
         if self._pending_image is not None:
             self._commit_pending("done")
             return
+        self._closing = True
         self.hide()
         self.cancelled.emit()
         self.close()
@@ -426,6 +483,9 @@ class SnipOverlay(QWidget):
         self.update()
 
     def _commit_pending(self, action: str = "done") -> None:
+        if self._closing:
+            return
+        self._closing = True
         img = self._pending_image
         self.hide()
         if img is not None:
@@ -537,8 +597,19 @@ class SnipOverlay(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
+        mods = event.modifiers()
         if key == Qt.Key.Key_Escape:
             self._cancel_or_done()
+            return
+        if (key == Qt.Key.Key_W and (mods & Qt.KeyboardModifier.ControlModifier)) or (
+            key == Qt.Key.Key_F4 and (mods & Qt.KeyboardModifier.AltModifier)
+        ):
+            self._cancel_or_done()
+            return
+        if key in (Qt.Key.Key_Meta, Qt.Key.Key_Super_L, Qt.Key.Key_Super_R) or (
+            key == Qt.Key.Key_Tab and (mods & Qt.KeyboardModifier.AltModifier)
+        ):
+            self._dismiss_on_focus_loss()
             return
         if self._has_selection and self._pending_image is not None:
             if key == Qt.Key.Key_E:
