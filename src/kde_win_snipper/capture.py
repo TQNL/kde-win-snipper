@@ -18,7 +18,16 @@ from PyQt6.QtGui import QImage
 
 from .config import runtime_dir
 
-CAPTURE_HELPER = Path.home() / ".local" / "bin" / "kde-win-snipper-capture"
+_HELPER_WHICH = shutil.which("kde-win-snipper-capture")
+CAPTURE_HELPER = (
+    Path(_HELPER_WHICH)
+    if _HELPER_WHICH
+    else (
+        Path("/usr/local/bin/kde-win-snipper-capture")
+        if Path("/usr/local/bin/kde-win-snipper-capture").exists()
+        else Path.home() / ".local" / "bin" / "kde-win-snipper-capture"
+    )
+)
 _CUA_BIN: str | None = shutil.which("cua-driver") or (
     str(Path.home() / ".local" / "bin" / "cua-driver")
     if (Path.home() / ".local" / "bin" / "cua-driver").exists()
