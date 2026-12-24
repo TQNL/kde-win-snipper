@@ -291,6 +291,12 @@ class SnipOverlay(QWidget):
         self._closing = False
         self._armed_for_deactivate = False
         self._dismissed_by_focus_loss = False
+        # Debounce focus-loss slightly (120ms) so 1ms Wayland clipboard grabs from wl-copy
+        # (ApplicationInactive -> ApplicationActive) never falsely close the overlay!
+        self._deactivate_timer = QTimer(self)
+        self._deactivate_timer.setSingleShot(True)
+        self._deactivate_timer.setInterval(120)
+        self._deactivate_timer.timeout.connect(self._confirm_focus_loss)
 
         # Pre-cached badge fonts & metrics (zero allocation during 120 Hz repaints)
         self._badge_font = QFont("Noto Sans", 9)
@@ -400,28 +406,45 @@ class SnipOverlay(QWidget):
             return
         if state == Qt.ApplicationState.ApplicationActive:
             self._armed_for_deactivate = True
+            self._deactivate_timer.stop()
         elif self._armed_for_deactivate:
-            self._dismiss_on_focus_loss()
+            self._schedule_focus_loss()
 
     def changeEvent(self, event: QEvent) -> None:
         et = event.type()
         if et == QEvent.Type.WindowActivate:
             self._armed_for_deactivate = True
+            self._deactivate_timer.stop()
         elif et == QEvent.Type.WindowDeactivate:
             if self._armed_for_deactivate and not self._closing and self.isVisible():
-                self._dismiss_on_focus_loss()
+                self._schedule_focus_loss()
         elif et == QEvent.Type.WindowStateChange:
             if self._armed_for_deactivate and not self._closing and self.isMinimized():
                 self._dismiss_on_focus_loss()
         super().changeEvent(event)
 
+    def _schedule_focus_loss(self) -> None:
+        if not self._closing and not self._deactivate_timer.isActive():
+            self._deactivate_timer.start()
+
+    def _confirm_focus_loss(self) -> None:
+        if self._closing or not self.isVisible():
+            return
+        app = QGuiApplication.instance()
+        app_active = app is not None and app.applicationState() == Qt.ApplicationState.ApplicationActive
+        if self.isActiveWindow() and app_active:
+            return
+        self._dismiss_on_focus_loss()
+
     def _dismiss_on_focus_loss(self) -> None:
         if self._closing:
             return
+        self._deactivate_timer.stop()
         self._dismissed_by_focus_loss = True
         self._cancel_or_done()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._deactivate_timer.stop()
         app = QGuiApplication.instance()
         if app is not None:
             try:
@@ -460,6 +483,7 @@ class SnipOverlay(QWidget):
     def _cancel_or_done(self) -> None:
         if self._closing:
             return
+        self._deactivate_timer.stop()
         if self._pending_image is not None:
             self._commit_pending("done")
             return
@@ -485,6 +509,7 @@ class SnipOverlay(QWidget):
     def _commit_pending(self, action: str = "done") -> None:
         if self._closing:
             return
+        self._deactivate_timer.stop()
         self._closing = True
         img = self._pending_image
         self.hide()
