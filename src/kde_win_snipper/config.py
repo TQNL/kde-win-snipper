@@ -14,7 +14,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "default_mode": "rectangle",
     "theme": "auto",  # "auto" (follows KDE Light/Dark), "light", "dark"
     "confirm_pill_after_snip": True,
-    "show_toast": True,
+    "show_toast": False,
     "open_editor_after_snip": False,
     "auto_copy_edits": True,
     "auto_save": False,

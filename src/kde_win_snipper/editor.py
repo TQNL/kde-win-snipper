@@ -894,7 +894,7 @@ class SnipEditorWindow(QMainWindow):
 
         add_toggle("Show Edit / Done bar after snip", "confirm_pill_after_snip", True)
         add_toggle("Auto-copy edits to clipboard", "auto_copy_edits", True)
-        add_toggle("Show notification after snip", "show_toast", True)
+        add_toggle("Show notification after snip", "show_toast", False)
         add_toggle("Open editor automatically after snip", "open_editor_after_snip", False)
         add_toggle("Auto-save snips to Pictures/Screenshots", "auto_save", False)
         add_toggle("Include mouse cursor in captures", "include_cursor", False)

@@ -69,14 +69,14 @@ def main(argv: list[str] | None = None) -> int:
     if payload["action"] == "fullscreen":
         cap = capture_workspace(include_cursor=include_cursor)
         cache_path = copy_image_to_clipboard(cap.image)
-        if cfg.get("show_toast", True):
+        if cfg.get("show_toast", False):
             ToastNotifier().show_snip_copied(cache_path, cap.image.width(), cap.image.height())
         return 0
 
     if payload["action"] == "active-window":
         cap = capture_active_window(include_cursor=include_cursor)
         cache_path = copy_image_to_clipboard(cap.image)
-        if cfg.get("show_toast", True):
+        if cfg.get("show_toast", False):
             ToastNotifier().show_snip_copied(cache_path, cap.image.width(), cap.image.height())
         return 0
 
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             ed.load_image(img)
             ed.show()
             return
-        if cfg.get("show_toast", True):
+        if cfg.get("show_toast", False):
             ToastNotifier().show_snip_copied(cache_path, img.width(), img.height())
         QTimer.singleShot(150, app.quit)
 

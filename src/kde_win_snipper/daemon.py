@@ -232,7 +232,7 @@ class SnipperDaemon(QObject):
             self.open_editor(image=img)
             return
 
-        if cfg.get("show_toast", True):
+        if cfg.get("show_toast", False):
             self._notifier.show_snip_copied(cache_path, img.width(), img.height())
 
     def _ensure_editor(self) -> SnipEditorWindow:
