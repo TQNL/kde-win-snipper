@@ -9,19 +9,22 @@ import signal
 import socket
 import sys
 
-from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSlot
+from PyQt6.QtCore import QObject, QSocketNotifier, QTimer, Qt, pyqtSlot
 from PyQt6.QtDBus import QDBusConnection
 from PyQt6.QtGui import QIcon, QImage
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import QApplication, QFileDialog
+from PyQt6.QtWidgets import QApplication
 
 from .capture import capture_active_window, capture_workspace, capture_workspace_and_windows
 from .clipboard import (
+    auto_save_image,
     copy_image_to_clipboard,
-    default_screenshot_filename,
-    ensure_image_extension,
+    copy_image_to_clipboard_async,
+    save_image_with_dialog,
+    save_path_with_dialog,
+    wait_clipboard_ready,
 )
-from .config import APP_NAME, last_snip_path, load_config, socket_path
+from .config import APP_NAME, load_config, socket_path
 from .editor import SnipEditorWindow
 from .notify import ToastNotifier
 from .overlay import SnipOverlay
@@ -185,11 +188,12 @@ class SnipperDaemon(QObject):
         self._overlay = overlay
 
         def on_ready_for_clipboard(img: QImage) -> None:
-            copy_image_to_clipboard(img)
+            copy_image_to_clipboard_async(img)
 
-        def on_captured(img: QImage, open_editor: bool) -> None:
+        def on_captured(img: QImage, action: str) -> None:
             self._overlay = None
-            self._on_image_captured(img, force_editor=(return_to_editor or open_editor), already_copied=True)
+            eff_action = "edit" if return_to_editor else action
+            self._on_image_captured(img, action=eff_action, already_copied=True)
 
         def on_cancelled() -> None:
             self._overlay = None
@@ -205,22 +209,25 @@ class SnipperDaemon(QObject):
     def capture_fullscreen_now(self) -> None:
         cfg = load_config()
         cap = capture_workspace(include_cursor=bool(cfg.get("include_cursor", False)))
-        self._on_image_captured(cap.image, force_editor=False, already_copied=False)
+        self._on_image_captured(cap.image, action="done", already_copied=False)
 
     def capture_active_window_now(self) -> None:
         cfg = load_config()
         cap = capture_active_window(include_cursor=bool(cfg.get("include_cursor", False)))
-        self._on_image_captured(cap.image, force_editor=False, already_copied=False)
+        self._on_image_captured(cap.image, action="done", already_copied=False)
 
-    def _on_image_captured(self, img: QImage, force_editor: bool = False, already_copied: bool = False) -> None:
+    def _on_image_captured(self, img: QImage, action: str = "done", already_copied: bool = False) -> None:
         cfg = load_config()
-        cache_path = last_snip_path() if already_copied and last_snip_path().exists() else copy_image_to_clipboard(img)
+        cache_path = wait_clipboard_ready() if already_copied else copy_image_to_clipboard(img)
 
-        if cfg.get("auto_save", False):
-            target = default_screenshot_filename(cfg.get("auto_save_dir", str(Path.home() / "Pictures" / "Screenshots")))
-            img.save(str(target), "PNG")
+        if action != "save":
+            auto_save_image(img, cfg=cfg)
 
-        if force_editor or cfg.get("open_editor_after_snip", False):
+        if action == "save":
+            QTimer.singleShot(0, lambda i=img, c=cfg: save_image_with_dialog(i, cfg=c))
+            return
+
+        if action == "edit" or cfg.get("open_editor_after_snip", False):
             self.open_editor(image=img)
             return
 
@@ -254,19 +261,7 @@ class SnipperDaemon(QObject):
         self.open_editor(path=path)
 
     def _save_path_dialog(self, path: str) -> None:
-        img = QImage(path)
-        if img.isNull():
-            return
-        cfg = load_config()
-        default_path = default_screenshot_filename(cfg.get("auto_save_dir", str(Path.home() / "Pictures" / "Screenshots")))
-        dest, selected_filter = QFileDialog.getSaveFileName(
-            None,
-            "Save Snip",
-            str(default_path),
-            "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)",
-        )
-        if dest:
-            img.save(ensure_image_extension(dest, selected_filter))
+        save_path_with_dialog(path)
 
 
 def run_daemon() -> int:
@@ -278,11 +273,29 @@ def run_daemon() -> int:
     if icon_file.exists():
         app.setWindowIcon(QIcon(str(icon_file)))
 
-    signal.signal(signal.SIGTERM, lambda *_: app.quit())
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
-    tick = QTimer()
-    tick.start(500)
-    tick.timeout.connect(lambda: None)
+    # Zero-wakeup UNIX signal handling via wakeup fd + QSocketNotifier (replaces 500ms polling timer)
+    sig_r, sig_w = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    sig_r.setblocking(False)
+    sig_w.setblocking(False)
+    signal.set_wakeup_fd(sig_w.fileno(), warn_on_full_buffer=False)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.signal(signal.SIGINT, lambda *_: None)
+
+    sig_notifier = QSocketNotifier(sig_r.fileno(), QSocketNotifier.Type.Read, app)
+
+    def _on_unix_signal() -> None:
+        try:
+            sig_r.recv(64)
+        except OSError:
+            pass
+        app.quit()
+
+    sig_notifier.activated.connect(_on_unix_signal)
 
     _daemon = SnipperDaemon(app)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        signal.set_wakeup_fd(-1)
+        sig_r.close()
+        sig_w.close()

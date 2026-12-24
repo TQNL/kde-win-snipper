@@ -11,8 +11,14 @@ from PyQt6.QtGui import QIcon, QImage
 from PyQt6.QtWidgets import QApplication
 
 from .capture import capture_active_window, capture_workspace, capture_workspace_and_windows
-from .clipboard import copy_image_to_clipboard, default_screenshot_filename
-from .config import APP_NAME, last_snip_path, load_config
+from .clipboard import (
+    auto_save_image,
+    copy_image_to_clipboard,
+    copy_image_to_clipboard_async,
+    save_image_with_dialog,
+    wait_clipboard_ready,
+)
+from .config import APP_NAME, load_config
 from .daemon import run_daemon, send_daemon_command
 from .editor import SnipEditorWindow
 from .notify import ToastNotifier
@@ -93,14 +99,19 @@ def main(argv: list[str] | None = None) -> int:
     holder: dict[str, object] = {}
 
     def on_ready(img: QImage) -> None:
-        copy_image_to_clipboard(img)
+        copy_image_to_clipboard_async(img)
 
-    def on_captured(img: QImage, open_editor: bool) -> None:
-        cache_path = last_snip_path() if last_snip_path().exists() else copy_image_to_clipboard(img)
-        if cfg.get("auto_save", False):
-            target = default_screenshot_filename(cfg.get("auto_save_dir", str(Path.home() / "Pictures" / "Screenshots")))
-            img.save(str(target), "PNG")
-        if open_editor or cfg.get("open_editor_after_snip", False):
+    def on_captured(img: QImage, action: str) -> None:
+        cache_path = wait_clipboard_ready()
+        if action != "save":
+            auto_save_image(img, cfg=cfg)
+        if action == "save":
+            def _do_save() -> None:
+                save_image_with_dialog(img, cfg=cfg)
+                QTimer.singleShot(50, app.quit)
+            QTimer.singleShot(0, _do_save)
+            return
+        if action == "edit" or cfg.get("open_editor_after_snip", False):
             ed = SnipEditorWindow()
             holder["editor"] = ed
             ed.load_image(img)

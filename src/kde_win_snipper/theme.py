@@ -80,14 +80,25 @@ DARK_PALETTE = ThemePalette(
 )
 
 
+_KDEGLOBALS_PATH = Path.home() / ".config" / "kdeglobals"
+_THEME_CACHE: tuple[int, bool] | None = None
+
+
 def _detect_kde_is_dark() -> bool:
-    kdeglobals = Path.home() / ".config" / "kdeglobals"
+    global _THEME_CACHE
+    try:
+        mtime = _KDEGLOBALS_PATH.stat().st_mtime_ns
+    except OSError:
+        mtime = -1
+    if _THEME_CACHE is not None and _THEME_CACHE[0] == mtime:
+        return _THEME_CACHE[1]
+
     scheme_name = ""
     bg_luma: float | None = None
-    if kdeglobals.exists():
+    if mtime >= 0:
         try:
             section = ""
-            for raw in kdeglobals.read_text(encoding="utf-8", errors="ignore").splitlines():
+            for raw in _KDEGLOBALS_PATH.read_text(encoding="utf-8", errors="ignore").splitlines():
                 line = raw.strip()
                 if line.startswith("["):
                     section = line.lower()
@@ -99,26 +110,29 @@ def _detect_kde_is_dark() -> bool:
                         bg_luma = 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
         except Exception:
             pass
+
+    result = False
     if bg_luma is not None:
-        return bg_luma < 128.0
-    if "light" in scheme_name:
-        return False
-    if any(k in scheme_name for k in ("dark", "noir", "black")):
-        return True
-    try:
-        out = subprocess.run(
-            ["kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"],
-            capture_output=True,
-            text=True,
-            timeout=1.0,
-        ).stdout.strip().lower()
-        if "light" in out:
-            return False
-        if "dark" in out:
-            return True
-    except Exception:
-        pass
-    return False
+        result = bg_luma < 128.0
+    elif "light" in scheme_name:
+        result = False
+    elif any(k in scheme_name for k in ("dark", "noir", "black")):
+        result = True
+    else:
+        try:
+            out = subprocess.run(
+                ["kreadconfig6", "--file", "kdeglobals", "--group", "General", "--key", "ColorScheme"],
+                capture_output=True,
+                text=True,
+                timeout=1.0,
+            ).stdout.strip().lower()
+            if "dark" in out:
+                result = True
+        except Exception:
+            pass
+
+    _THEME_CACHE = (mtime, result)
+    return result
 
 
 def current_palette(theme_override: str | None = None) -> ThemePalette:

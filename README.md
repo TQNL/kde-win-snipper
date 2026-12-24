@@ -18,7 +18,7 @@ This project was built collaboratively with AI coding assistants (primarily Gemi
 
 ## What It Does
 
-- **Capture overlay (`Print` / `Win + Shift + S`):** Rectangle, Freeform (transparent PNG), Window, and Full-screen modes. Drag and release copies straight to the Wayland clipboard (`wl-copy`, no auto-save by default) and shows a compact `Copied | Edit | Done` bar plus a native KDE toast notification.
+- **Capture overlay (`Print` / `Win + Shift + S`):** Rectangle, Freeform (transparent PNG), Window, and Full-screen modes. Drag and release copies straight to the Wayland clipboard (`wl-copy`, no auto-save by default) and shows a compact `Copied | Edit | Save | Done` bar plus a native KDE toast notification.
 - **Markup editor:** Light/Dark adaptive Windows 11 toolbar with Ballpoint Pen, Highlighter, Stroke Eraser (*Erase all ink*), Shapes (Rectangle, Ellipse, Line, Arrow with Fill/Outline/Opacity/Size popovers), interactive Crop, optional Text Actions OCR (`tesseract`), Undo/Redo, Save As, Copy, and external image-app handoff.
 - **Direct shortcuts:** `Alt + Print` captures the active window; `Meta + Print` / `Shift + Print` captures full screen straight to the clipboard.
 

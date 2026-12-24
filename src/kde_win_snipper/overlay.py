@@ -158,9 +158,10 @@ class _CaptureBar(QFrame):
 
 
 class _ActionPill(QFrame):
-    """Sleek floating post-capture pill: 'Copied' hint + Edit & Done buttons."""
+    """Sleek floating post-capture pill: 'Copied' hint + Edit, Save & Done buttons."""
 
     editClicked = pyqtSignal()
+    saveClicked = pyqtSignal()
     doneClicked = pyqtSignal()
 
     def __init__(self, pal: ThemePalette, parent: QWidget | None = None) -> None:
@@ -181,7 +182,7 @@ class _ActionPill(QFrame):
                 padding: 0 5px 0 8px;
                 background: transparent;
             }}
-            QPushButton#EditBtn {{
+            QPushButton#EditBtn, QPushButton#SaveBtn {{
                 background-color: transparent;
                 color: {pal.text};
                 border: 1px solid {pal.border};
@@ -190,7 +191,7 @@ class _ActionPill(QFrame):
                 font-size: 13px;
                 font-weight: 500;
             }}
-            QPushButton#EditBtn:hover {{ background-color: {pal.hover_bg}; }}
+            QPushButton#EditBtn:hover, QPushButton#SaveBtn:hover {{ background-color: {pal.hover_bg}; }}
             QPushButton#DoneBtn {{
                 background-color: {pal.accent};
                 color: {pal.accent_text};
@@ -228,6 +229,16 @@ class _ActionPill(QFrame):
         edit_btn.clicked.connect(self.editClicked.emit)
         row.addWidget(edit_btn)
 
+        save_btn = QPushButton(" Save", self)
+        save_btn.setObjectName("SaveBtn")
+        save_btn.setIcon(make_icon("save", pal.text, 18))
+        save_btn.setIconSize(QSize(18, 18))
+        save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        save_btn.setToolTip("Save snip as file (S / Ctrl+S)")
+        save_btn.clicked.connect(self.saveClicked.emit)
+        row.addWidget(save_btn)
+
         done_btn = QPushButton(" Done", self)
         done_btn.setObjectName("DoneBtn")
         done_btn.setIcon(make_icon("check", pal.accent_text, 18))
@@ -245,7 +256,7 @@ class SnipOverlay(QWidget):
     """Fullscreen frozen-screen snipping overlay faithful to Windows 11 Win+Shift+S."""
 
     readyForClipboard = pyqtSignal(QImage)
-    captured = pyqtSignal(QImage, bool)  # (image, open_editor)
+    captured = pyqtSignal(QImage, str)  # (image, action: "done" | "edit" | "save")
     cancelled = pyqtSignal()
 
     def __init__(
@@ -304,8 +315,9 @@ class SnipOverlay(QWidget):
 
         self._action_pill = _ActionPill(self._pal, parent=self)
         self._action_pill.setVisible(False)
-        self._action_pill.editClicked.connect(lambda: self._commit_pending(open_editor=True))
-        self._action_pill.doneClicked.connect(lambda: self._commit_pending(open_editor=False))
+        self._action_pill.editClicked.connect(lambda: self._commit_pending("edit"))
+        self._action_pill.saveClicked.connect(lambda: self._commit_pending("save"))
+        self._action_pill.doneClicked.connect(lambda: self._commit_pending("done"))
 
         self._position_bar()
 
@@ -393,7 +405,7 @@ class SnipOverlay(QWidget):
 
     def _cancel_or_done(self) -> None:
         if self._pending_image is not None:
-            self._commit_pending(open_editor=False)
+            self._commit_pending("done")
             return
         self.hide()
         self.cancelled.emit()
@@ -404,7 +416,7 @@ class SnipOverlay(QWidget):
         self._has_selection = True
         self.readyForClipboard.emit(img)
         if not self._confirm_pill:
-            self._commit_pending(open_editor=False)
+            self._commit_pending("done")
             return
         if self._mode in ("fullscreen", "window"):
             self._position_action_pill_below_bar()
@@ -413,11 +425,11 @@ class SnipOverlay(QWidget):
             self._position_action_pill(anchor_rect)
         self.update()
 
-    def _commit_pending(self, open_editor: bool) -> None:
+    def _commit_pending(self, action: str = "done") -> None:
         img = self._pending_image
         self.hide()
         if img is not None:
-            self.captured.emit(img, open_editor)
+            self.captured.emit(img, action)
         else:
             self.cancelled.emit()
         self.close()
@@ -431,7 +443,7 @@ class SnipOverlay(QWidget):
         if not self._confirm_pill:
             self._pending_image = img
             self.readyForClipboard.emit(img)
-            self._commit_pending(open_editor=False)
+            self._commit_pending("done")
             return
         self._pending_image = img
         self._has_selection = True
@@ -530,10 +542,13 @@ class SnipOverlay(QWidget):
             return
         if self._has_selection and self._pending_image is not None:
             if key == Qt.Key.Key_E:
-                self._commit_pending(open_editor=True)
+                self._commit_pending("edit")
+                return
+            if key == Qt.Key.Key_S:
+                self._commit_pending("save")
                 return
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
-                self._commit_pending(open_editor=False)
+                self._commit_pending("done")
                 return
         mode_map = {Qt.Key.Key_1: "rectangle", Qt.Key.Key_2: "freeform", Qt.Key.Key_3: "window", Qt.Key.Key_4: "fullscreen"}
         if key in mode_map:
@@ -580,11 +595,11 @@ class SnipOverlay(QWidget):
                 self._adjust_orig = QRectF(self._sel_rect)
                 self._action_pill.setVisible(False)
                 return
-            self._commit_pending(open_editor=False)
+            self._commit_pending("done")
             return
 
         if self._has_selection:
-            self._commit_pending(open_editor=False)
+            self._commit_pending("done")
             return
 
         if self._mode == "window":

@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
+import mmap
 import os
 from pathlib import Path
 import shutil
@@ -18,6 +19,12 @@ from PyQt6.QtGui import QImage
 from .config import runtime_dir
 
 CAPTURE_HELPER = Path.home() / ".local" / "bin" / "kde-win-snipper-capture"
+_CUA_BIN: str | None = shutil.which("cua-driver") or (
+    str(Path.home() / ".local" / "bin" / "cua-driver")
+    if (Path.home() / ".local" / "bin" / "cua-driver").exists()
+    else None
+)
+_CAPTURE_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="snip-cap")
 _NATIVE_FAST_FORMATS = frozenset({
     QImage.Format.Format_ARGB32_Premultiplied,
     QImage.Format.Format_ARGB32,
@@ -42,16 +49,21 @@ class WindowBox:
 
 
 def _load_ksnp(path: Path) -> CaptureResult:
-    raw = path.read_bytes()
-    if len(raw) < 28 or raw[:4] != b"KSNP":
-        raise RuntimeError("Invalid KSNP screenshot header")
-    width, height, stride, fmt_val, scale = struct.unpack("<IIIId", raw[4:28])
-    end = 28 + stride * height
-    if len(raw) < end:
-        raise RuntimeError("Truncated KSNP pixel payload")
-    fmt = QImage.Format(fmt_val)
-    # Single copy to detach from temporary bytes; keep Format_ARGB32_Premultiplied natively (zero extra 16 MiB convert!)
-    img = QImage(memoryview(raw)[28:end], width, height, stride, fmt).copy()
+    # mmap avoids allocating an extra 16 MiB intermediate Python bytes buffer on tmpfs
+    with path.open("rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if size < 28:
+            raise RuntimeError("Invalid KSNP screenshot header")
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+            if mm[:4] != b"KSNP":
+                raise RuntimeError("Invalid KSNP screenshot header")
+            width, height, stride, fmt_val, scale = struct.unpack("<IIIId", mm[4:28])
+            end = 28 + stride * height
+            if size < end:
+                raise RuntimeError("Truncated KSNP pixel payload")
+            fmt = QImage.Format(fmt_val)
+            # Single copy straight from tmpfs page cache into owned QImage buffer
+            img = QImage(memoryview(mm)[28:end], width, height, stride, fmt).copy()
     if img.format() not in _NATIVE_FAST_FORMATS:
         img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
     return CaptureResult(image=img, scale=scale or 1.0, width=width, height=height)
@@ -117,8 +129,8 @@ def capture_active_window(include_cursor: bool = False) -> CaptureResult:
 
 def list_visible_windows() -> list[WindowBox]:
     """Query live window bounding boxes quickly via cua-driver if available (~25ms)."""
-    cua = shutil.which("cua-driver") or str(Path.home() / ".local" / "bin" / "cua-driver")
-    if not (cua and os.path.exists(cua)):
+    cua = _CUA_BIN
+    if not cua:
         return []
     try:
         res = subprocess.run(
@@ -161,8 +173,7 @@ def list_visible_windows() -> list[WindowBox]:
 
 
 def capture_workspace_and_windows(include_cursor: bool = False) -> tuple[CaptureResult, list[WindowBox]]:
-    """Run ScreenShot2 capture and window geometry discovery concurrently (~68 ms total)."""
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        fut_win = pool.submit(list_visible_windows)
-        fut_cap = pool.submit(capture_workspace, include_cursor)
-        return fut_cap.result(), fut_win.result()
+    """Run ScreenShot2 capture and window geometry discovery concurrently on a persistent pool."""
+    fut_win = _CAPTURE_POOL.submit(list_visible_windows)
+    fut_cap = _CAPTURE_POOL.submit(capture_workspace, include_cursor)
+    return fut_cap.result(), fut_win.result()

@@ -21,7 +21,6 @@ from PyQt6.QtGui import (
     QWheelEvent,
 )
 from PyQt6.QtWidgets import (
-    QFileDialog,
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
@@ -39,8 +38,8 @@ from PyQt6.QtWidgets import (
 from .canvas import MarkupCanvas, StrokeItem
 from .clipboard import (
     copy_image_to_clipboard,
-    default_screenshot_filename,
-    ensure_image_extension,
+    copy_image_to_clipboard_async,
+    save_image_with_dialog,
 )
 from .config import load_config, runtime_dir, save_config
 from .icons import make_dot_icon, make_icon
@@ -777,7 +776,7 @@ class SnipEditorWindow(QMainWindow):
         if not self._canvas.has_image():
             return
         img = self._canvas.render_flattened()
-        copy_image_to_clipboard(img)
+        copy_image_to_clipboard_async(img)
         self._status_left.setText(f"Edits copied to clipboard ({img.width()} × {img.height()} px)")
 
     def _copy_current(self) -> None:
@@ -800,21 +799,13 @@ class SnipEditorWindow(QMainWindow):
         self.save_image_dialog(self._canvas.render_flattened())
 
     def save_image_dialog(self, img: QImage) -> None:
-        cfg = load_config()
-        default_path = default_screenshot_filename(cfg.get("auto_save_dir", str(Path.home() / "Pictures" / "Screenshots")))
-        path, selected_filter = QFileDialog.getSaveFileName(
-            self,
-            "Save Snip",
-            str(default_path),
-            "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)",
-        )
-        if not path:
+        ok, final_path = save_image_with_dialog(img, parent=self)
+        if final_path is None:
             return
-        final_path = ensure_image_extension(path, selected_filter)
-        if img.save(final_path):
-            self._status_left.setText(f"Saved to {Path(final_path).name}")
+        if ok:
+            self._status_left.setText(f"Saved to {final_path.name}")
         else:
-            self._status_left.setText(f"Save failed: could not write {Path(final_path).name}")
+            self._status_left.setText(f"Save failed: could not write {final_path.name}")
 
     def _edit_in_paint_app(self, force_xdg: bool = False) -> None:
         if not self._canvas.has_image():
