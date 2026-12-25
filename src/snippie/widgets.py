@@ -1,4 +1,4 @@
-"""Reusable Windows 11 Fluent UI widgets for kde-win-snipper."""
+"""Reusable Windows 11 Fluent UI widgets for Snippie."""
 
 from __future__ import annotations
 

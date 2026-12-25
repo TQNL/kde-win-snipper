@@ -1,4 +1,4 @@
-"""Faithful Windows 11 Snipping Tool editor (Image side) with larger sharper Fluent icons."""
+"""Snippie markup editor (Windows 11 Fluent Light/Dark parity with crisp HiDPI icons)."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ __all__ = ["SnipEditorWindow", "MarkupCanvas", "StrokeItem", "FluentStylePopover
 
 
 class SnipEditorWindow(QMainWindow):
-    """Faithful Windows 11 Snipping Tool editor (Image side) with Fluent Light/Dark parity."""
+    """Snippie markup editor with Windows 11 Fluent Light/Dark parity."""
 
     newSnipRequested = pyqtSignal(int, str)  # (delay_seconds, mode)
 
@@ -68,7 +68,7 @@ class SnipEditorWindow(QMainWindow):
         self._ocr_tmp: Path | None = None
         self._auto_fit: bool = True
 
-        self.setWindowTitle("Snipping Tool")
+        self.setWindowTitle("Snippie")
         self.resize(1060, 700)
         self.setMinimumSize(920, 480)
 

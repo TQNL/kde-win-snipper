@@ -1,4 +1,4 @@
-"""CLI entrypoint for kde-win-snipper."""
+"""CLI entrypoint for Snippie."""
 
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ from .overlay import MODES, SnipOverlay
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="kde-win-snipper",
-        description="Faithful Windows 11 Snipping Tool (Image side) for KDE Plasma Wayland.",
+        prog="snippie",
+        description="Snippie — Lightweight Windows 11-style snipping & markup tool for KDE Plasma Wayland.",
     )
     parser.add_argument("--daemon", action="store_true", help="Run warm background daemon for instant snips.")
     parser.add_argument("--snip", action="store_true", help="Open Windows 11 capture bar overlay (default).")
@@ -58,8 +58,8 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setDesktopFileName("kde-win-snipper")
-    icon_file = Path(__file__).resolve().parents[2] / "assets" / "kde-win-snipper.svg"
+    app.setDesktopFileName("snippie")
+    icon_file = Path(__file__).resolve().parents[2] / "assets" / "snippie.svg"
     if icon_file.exists():
         app.setWindowIcon(QIcon(str(icon_file)))
 

@@ -53,7 +53,7 @@ class ToastNotifier(QObject):
                 "save", "Save As…",
             ]
             hints = {
-                "desktop-entry": GLib.Variant("s", "kde-win-snipper"),
+                "desktop-entry": GLib.Variant("s", "snippie"),
                 "image-path": GLib.Variant("s", str(image_path)),
                 "transient": GLib.Variant("b", True),
                 "urgency": GLib.Variant("y", 1),
@@ -61,9 +61,9 @@ class ToastNotifier(QObject):
             params = GLib.Variant(
                 "(susssasa{sv}i)",
                 (
-                    "Snipping Tool",
+                    "Snippie",
                     int(self._last_id),
-                    "kde-win-snipper",
+                    "snippie",
                     "Snip copied to clipboard",
                     f"{width} × {height} px — Click to mark up or save",
                     actions,
@@ -89,4 +89,4 @@ class ToastNotifier(QObject):
                 for k in sorted(self._notif_paths.keys())[:-8]:
                     self._notif_paths.pop(k, None)
         except Exception as exc:
-            print(f"[kde-win-snipper] Toast notify warning: {exc}", file=sys.stderr, flush=True)
+            print(f"[snippie] Toast notify warning: {exc}", file=sys.stderr, flush=True)

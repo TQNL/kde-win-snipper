@@ -97,7 +97,7 @@ class SnipperDaemon(QObject):
                 ("snip_fullscreen", "Capture Full Screen", [MOD_META | KEY_PRINT, MOD_SHIFT | KEY_PRINT]),
             ]
             for uid, label, default_keys in specs:
-                aid = ["kde-win-snipper", uid, "Snipping Tool", label]
+                aid = ["snippie", uid, "Snippie", label]
                 kga("doRegister", "(as)", (aid,))
                 existing = kga("shortcut", "(as)", (aid,)).unpack()[0]
                 keys = list(existing) if existing else default_keys
@@ -105,17 +105,17 @@ class SnipperDaemon(QObject):
 
             QDBusConnection.sessionBus().connect(
                 "org.kde.kglobalaccel",
-                "/component/kde_win_snipper",
+                "/component/snippie",
                 "org.kde.kglobalaccel.Component",
                 "globalShortcutPressed",
                 self._on_global_shortcut,
             )
         except Exception as exc:
-            print(f"[kde-win-snipper] KGlobalAccel registration note: {exc}", file=sys.stderr, flush=True)
+            print(f"[snippie] KGlobalAccel registration note: {exc}", file=sys.stderr, flush=True)
 
     @pyqtSlot(str, str, "qlonglong")
     def _on_global_shortcut(self, component: str, action: str, _ts: int) -> None:
-        if component != "kde-win-snipper":
+        if component != "snippie":
             return
         if action == "snip_region":
             QTimer.singleShot(0, lambda: self.dispatch({"action": "snip"}))
@@ -268,9 +268,9 @@ class SnipperDaemon(QObject):
 def run_daemon() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setDesktopFileName("kde-win-snipper")
+    app.setDesktopFileName("snippie")
     app.setQuitOnLastWindowClosed(False)
-    icon_file = Path(__file__).resolve().parents[2] / "assets" / "kde-win-snipper.svg"
+    icon_file = Path(__file__).resolve().parents[2] / "assets" / "snippie.svg"
     if icon_file.exists():
         app.setWindowIcon(QIcon(str(icon_file)))
 

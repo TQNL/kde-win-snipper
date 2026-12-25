@@ -1,16 +1,17 @@
-# kde-win-snipper
+# Snippie
 
-A lightweight recreation of the **Windows 11 Snipping Tool (image side)** for **KDE Plasma 6 Wayland**, focused on instant clipboard capture, an uncluttered Fluent overlay, and a compact markup editor.
+A lightweight **Windows 11-style snipping & image markup tool** for **KDE Plasma 6 Wayland**, focused on instant clipboard capture, an uncluttered Fluent overlay, and a compact markup editor.
 
 ## History & Context
 
-This tool was built during a move from Windows 11 to KDE Plasma 6 Wayland (Kubuntu 26.04 LTS). KDE's built-in Spectacle is capable (and stays untouched for screen recording), but its image-capture overlay felt busier than Windows 11's quick `Win + Shift + S` → drag → paste flow.
+Snippie was built during a move from Windows 11 to KDE Plasma 6 Wayland (Kubuntu 26.04 LTS). KDE's built-in Spectacle is capable (and stays untouched for screen recording), but its image-capture overlay felt busier than Windows 11's quick `Win + Shift + S` → drag → paste flow.
 
-`kde-win-snipper` grew across three quick iterations to bridge that gap:
+Originally started as `kde-win-snipper`, Snippie grew across quick iterations to bridge that gap:
 
 - **`v1.0.0`** — Native C++ Qt6 helper talking directly to `org.kde.KWin.ScreenShot2` (fast, full-resolution Wayland capture without XDG portal popups, with automatic Spectacle fallback), a warm background daemon holding `KGlobalAccel` hotkeys, a centered Fluent capture bar, and clipboard-first PNG copy.
 - **`v1.1.0`** — Post-capture `Copied | Edit | Done` floating pill with adjustable handles, automatic KDE Light/Dark theme following, and a Windows 11-style markup editor (Pen, Highlighter, stroke-accurate Eraser, floating Shapes bar with Fill/Outline, Crop, optional `tesseract` OCR, and external image-editor handoff).
-- **`v1.2.0`** — Split the editor into modular components (`editor.py`, `canvas.py`, `widgets.py`), optimized hot paths (parallel capture/window query, tiled `QBrush` canvas, zero-copy CoW undo, cached HiDPI vector icons), and enlarged/sharpened the icons to match Windows 11 proportions at fractional scaling.
+- **`v1.2.0`–`v1.3.x`** — Modular refactor (`editor.py`, `canvas.py`, `widgets.py`), hot-path performance upgrades (parallel `mmap` capture, async background `wl-copy` + zero-re-encode PNG saves, tiled `QBrush` canvas, zero-copy CoW undo, zero-wakeup daemon), enlarged HiDPI icons, auto-scaling preview on resize/maximize, `Save` button in the overlay bar, and automatic dismissal on `Alt + Tab` / focus loss.
+- **`v1.4.0`** — Rebranded as **Snippie** with a redesigned Fluent app icon.
 
 ## AI Disclosure
 
@@ -18,8 +19,8 @@ This project was built collaboratively with AI coding assistants (primarily Gemi
 
 ## What It Does
 
-- **Capture overlay (`Print` / `Win + Shift + S`):** Rectangle, Freeform (transparent PNG), Window, and Full-screen modes. Drag and release copies straight to the Wayland clipboard (`wl-copy`, no auto-save by default) and shows a compact `Copied | Edit | Save | Done` bar plus a native KDE toast notification.
-- **Markup editor:** Light/Dark adaptive Windows 11 toolbar with Ballpoint Pen, Highlighter, Stroke Eraser (*Erase all ink*), Shapes (Rectangle, Ellipse, Line, Arrow with Fill/Outline/Opacity/Size popovers), interactive Crop, optional Text Actions OCR (`tesseract`), Undo/Redo, Save As, Copy, and external image-app handoff.
+- **Capture overlay (`Print` / `Win + Shift + S`):** Rectangle, Freeform (transparent PNG), Window, and Full-screen modes. Drag and release copies straight to the Wayland clipboard (`wl-copy`, no auto-save or toast spam by default) and shows a compact `Copied | Edit | Save | Done` bar; `Alt + Tab`bing away closes cleanly.
+- **Markup editor:** Light/Dark adaptive Windows 11 toolbar with Ballpoint Pen, Highlighter, Stroke Eraser (*Erase all ink*), Shapes (Rectangle, Ellipse, Line, Arrow with Fill/Outline/Opacity/Size popovers), interactive Crop, optional Text Actions OCR (`tesseract`), auto-scaling preview on resize/maximize, Undo/Redo, Save As, Copy, and external image-app handoff.
 - **Direct shortcuts:** `Alt + Print` captures the active window; `Meta + Print` / `Shift + Print` captures full screen straight to the clipboard.
 
 ## Requirements & Build
@@ -30,8 +31,10 @@ Tested on **Kubuntu 26.04 LTS (KDE Plasma 6.6, Wayland)**.
 - **Build (C++ `ScreenShot2` helper):** `g++`, `pkg-config`, `qt6-base-dev` (`Qt6Core`, `Qt6DBus`, `Qt6Gui`).
 
 ```bash
-make install
-kde-win-snipper --daemon
+make install          # User-local (~/.local)
+# or:
+sudo make install-system   # System-wide (/usr/local)
+snippie --daemon
 ```
 
 > **Note on `ScreenShot2`:** KWin restricts `org.kde.KWin.ScreenShot2` to binaries declared with `X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2` in a matching `.desktop` file. If not configured, the helper falls back automatically to `spectacle -f -b -n`.
@@ -39,12 +42,12 @@ kde-win-snipper --daemon
 ### CLI
 
 ```bash
-kde-win-snipper --snip              # Open capture overlay (default)
-kde-win-snipper --snip --mode window
-kde-win-snipper --active-window     # Active window -> clipboard
-kde-win-snipper --fullscreen        # Full screen -> clipboard
-kde-win-snipper --editor [file]     # Open markup editor
-kde-win-snipper --daemon            # Run background daemon
+snippie --snip              # Open capture overlay (default)
+snippie --snip --mode window
+snippie --active-window     # Active window -> clipboard
+snippie --fullscreen        # Full screen -> clipboard
+snippie --editor [file]     # Open markup editor
+snippie --daemon            # Run background daemon
 ```
 
 ## License

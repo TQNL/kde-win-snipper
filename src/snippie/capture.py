@@ -18,14 +18,14 @@ from PyQt6.QtGui import QImage
 
 from .config import runtime_dir
 
-_HELPER_WHICH = shutil.which("kde-win-snipper-capture")
+_HELPER_WHICH = shutil.which("snippie-capture")
 CAPTURE_HELPER = (
     Path(_HELPER_WHICH)
     if _HELPER_WHICH
     else (
-        Path("/usr/local/bin/kde-win-snipper-capture")
-        if Path("/usr/local/bin/kde-win-snipper-capture").exists()
-        else Path.home() / ".local" / "bin" / "kde-win-snipper-capture"
+        Path("/usr/local/bin/snippie-capture")
+        if Path("/usr/local/bin/snippie-capture").exists()
+        else Path.home() / ".local" / "bin" / "snippie-capture"
     )
 )
 _CUA_BIN: str | None = shutil.which("cua-driver") or (
@@ -153,7 +153,7 @@ def list_visible_windows() -> list[WindowBox]:
         payload = json.loads(res.stdout)
         raw_windows = payload.get("windows") or []
         boxes: list[WindowBox] = []
-        skip_apps = {"plasmashell", "org.kde.plasmashell", "kde-win-snipper", "kwin_wayland"}
+        skip_apps = {"plasmashell", "org.kde.plasmashell", "snippie", "kde-win-snipper", "kwin_wayland"}
         for w in raw_windows:
             if not w.get("is_on_screen", True):
                 continue

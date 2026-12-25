@@ -1,4 +1,4 @@
-"""Configuration and runtime paths for kde-win-snipper (mtime-cached)."""
+"""Configuration and runtime paths for Snippie (mtime-cached)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_ID = "kde-win-snipper"
-APP_NAME = "Snipping Tool"
+APP_ID = "snippie"
+APP_NAME = "Snippie"
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "default_mode": "rectangle",
@@ -34,7 +34,17 @@ def config_dir() -> Path:
 
 
 def config_path() -> Path:
-    return config_dir() / "config.json"
+    p = config_dir() / "config.json"
+    if not p.exists():
+        # Migrate legacy kde-win-snipper config seamlessly on first run
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        legacy = Path(base) / "kde-win-snipper" / "config.json"
+        if legacy.exists():
+            try:
+                p.write_bytes(legacy.read_bytes())
+            except OSError:
+                pass
+    return p
 
 
 def runtime_dir() -> Path:

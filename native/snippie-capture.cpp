@@ -1,11 +1,11 @@
-// Native KWin ScreenShot2 capture helper for kde-win-snipper.
+// Native KWin ScreenShot2 capture helper for Snippie.
 // Uses org.kde.KWin.ScreenShot2 directly over D-Bus pipe so captures run in
 // ~25-45 ms at full native physical resolution with zero portal prompts.
 //
 // Usage:
-//   kde-win-snipper-capture workspace <out_path> [--cursor] [--raw]
-//   kde-win-snipper-capture active-window <out_path> [--cursor] [--raw]
-//   kde-win-snipper-capture interactive-window <out_path> [--cursor] [--raw]
+//   snippie-capture workspace <out_path> [--cursor] [--raw]
+//   snippie-capture active-window <out_path> [--cursor] [--raw]
+//   snippie-capture interactive-window <out_path> [--cursor] [--raw]
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
 
     QStringList args = app.arguments();
     if (args.size() < 3) {
-        std::cerr << "Usage: kde-win-snipper-capture <workspace|active-window|interactive-window> <out_path> [--cursor] [--raw]\n";
+        std::cerr << "Usage: snippie-capture <workspace|active-window|interactive-window> <out_path> [--cursor] [--raw]\n";
         return 2;
     }
 

@@ -226,7 +226,7 @@ class _ActionPill(QFrame):
         edit_btn.setIconSize(QSize(18, 18))
         edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         edit_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        edit_btn.setToolTip("Open in Snipping Tool editor (E)")
+        edit_btn.setToolTip("Open in Snippie editor (E)")
         edit_btn.clicked.connect(self.editClicked.emit)
         row.addWidget(edit_btn)
 
