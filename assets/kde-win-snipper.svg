@@ -1,17 +1,82 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2d323b"/>
-      <stop offset="100%" stop-color="#1b1e24"/>
+    <!-- Soft Fluent card background -->
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f2f9ff"/>
+      <stop offset="55%" stop-color="#d4efff"/>
+      <stop offset="100%" stop-color="#a8ddff"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#76d6ff"/>
-      <stop offset="100%" stop-color="#2b88d8"/>
+    <!-- Vivid Windows 11 Fluent blue wave/accent inside card -->
+    <linearGradient id="cardAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#50c8ff"/>
+      <stop offset="100%" stop-color="#0078d4"/>
+    </linearGradient>
+    <!-- Dashed snip border blue -->
+    <linearGradient id="frameBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#28a8ea"/>
+      <stop offset="100%" stop-color="#0067c0"/>
+    </linearGradient>
+    <!-- Sculpted metallic scissor blades -->
+    <linearGradient id="bladeLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#dde6f0"/>
+      <stop offset="100%" stop-color="#9aa8b8"/>
+    </linearGradient>
+    <linearGradient id="bladeDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#dce4ee"/>
+      <stop offset="100%" stop-color="#7c8b9c"/>
+    </linearGradient>
+    <!-- Rich cobalt-blue Fluent scissor handles -->
+    <linearGradient id="handleBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#36b5ff"/>
+      <stop offset="45%" stop-color="#0078d4"/>
+      <stop offset="100%" stop-color="#004e96"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)" stroke="#3f4654" stroke-width="2"/>
-  <rect x="13" y="15" width="38" height="30" rx="5" fill="none" stroke="url(#accent)" stroke-width="2.6" stroke-dasharray="5 3.5"/>
-  <circle cx="23" cy="43" r="5" fill="none" stroke="#f3f3f3" stroke-width="2.6"/>
-  <circle cx="41" cy="43" r="5" fill="none" stroke="#f3f3f3" stroke-width="2.6"/>
-  <path d="M26.5 39.5 L42 23 M37.5 39.5 L22 23" stroke="#f3f3f3" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- Subtle grounded shadow under card -->
+  <rect x="6" y="9" width="44" height="36" rx="7" fill="#003a70" fill-opacity="0.14"/>
+
+  <!-- Captured screen card -->
+  <rect x="6" y="7" width="44" height="36" rx="7" fill="url(#cardBg)"/>
+
+  <!-- Clean Fluent mountain/wave graphic with exact rounded bottom corners (zero clipPath needed for QtSvg) -->
+  <circle cx="17" cy="18" r="4.4" fill="#ffb900"/>
+  <path d="M6 35.5 L18 24.5 C20 22.8 23 22.8 25 24.5 L33 32.2 L40 26.5 C42 25.0 44.5 25.2 46.5 27.0 L50 30.5 V36 Q50 43 43 43 H13 Q6 43 6 36 Z"
+        fill="url(#cardAccent)" fill-opacity="0.90"/>
+  <path d="M6 36.5 L16.5 29.8 C18.8 28.4 21.5 28.6 23.4 30.3 L36.5 43 H13 Q6 43 6 36.5 Z"
+        fill="#005fb8" fill-opacity="0.45"/>
+
+  <!-- Crisp Windows 11 dashed selection frame -->
+  <rect x="6" y="7" width="44" height="36" rx="7" fill="none" stroke="url(#frameBlue)" stroke-width="3" stroke-dasharray="6.2 4.2" stroke-linecap="round"/>
+
+  <!-- Soft shadow beneath scissors -->
+  <g fill="#001d3d" fill-opacity="0.20" transform="translate(1, 2)">
+    <path d="M35.5 34.5 L55.5 18.5 C57.2 17.2 58.6 18.4 57.6 20.6 L41.5 41 Z"/>
+    <path d="M35.5 39.5 L56.5 52.5 C58.3 53.6 58.0 55.6 55.6 55.5 L34.5 45 Z"/>
+  </g>
+
+  <!-- Lower scissor blade (angled down-right) -->
+  <path d="M34.5 37.0 L56.2 50.6 C58.2 51.8 57.8 54.4 55.0 54.3 L32.2 42.6 Z"
+        fill="url(#bladeDark)" stroke="#4e5d6e" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Upper scissor blade (angled up-right, cutting across the snip frame) -->
+  <path d="M32.2 35.8 L54.6 17.6 C56.8 15.8 58.8 17.8 57.2 20.4 L39.2 41.2 Z"
+        fill="url(#bladeLight)" stroke="#4e5d6e" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- Upper handle ring (left-top of scissors) -->
+  <circle cx="22.5" cy="30.5" r="7.5" fill="none" stroke="#ffffff" stroke-width="5.6" stroke-opacity="0.92"/>
+  <circle cx="22.5" cy="30.5" r="7.5" fill="none" stroke="url(#handleBlue)" stroke-width="4.2"/>
+
+  <!-- Lower handle ring (left-bottom of scissors) -->
+  <circle cx="23.5" cy="49.5" r="7.5" fill="none" stroke="#ffffff" stroke-width="5.6" stroke-opacity="0.92"/>
+  <circle cx="23.5" cy="49.5" r="7.5" fill="none" stroke="url(#handleBlue)" stroke-width="4.2"/>
+
+  <!-- Handle stems joining rings cleanly to pivot -->
+  <path d="M29.4 33.2 L36.2 37.8" stroke="url(#handleBlue)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M30.0 46.2 L36.2 40.2" stroke="url(#handleBlue)" stroke-width="4.2" stroke-linecap="round"/>
+
+  <!-- Metallic pivot pin -->
+  <circle cx="36.8" cy="39.0" r="3.2" fill="#f7fafd" stroke="#4e5d6e" stroke-width="1.2"/>
+  <circle cx="36.8" cy="39.0" r="1.2" fill="#0067c0"/>
 </svg>
