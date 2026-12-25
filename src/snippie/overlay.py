@@ -159,7 +159,7 @@ class _CaptureBar(QFrame):
 
 
 class _ActionPill(QFrame):
-    """Sleek floating post-capture pill: 'Copied' hint + Edit, Save & Done buttons."""
+    """Sleek floating post-capture pill: 'Ready' hint + Edit, Save & Done buttons."""
 
     editClicked = pyqtSignal()
     saveClicked = pyqtSignal()
@@ -176,7 +176,7 @@ class _ActionPill(QFrame):
                 border: 1px solid {pal.border_strong};
                 border-radius: 10px;
             }}
-            QLabel#CopiedLbl {{
+            QLabel#ReadyLbl {{
                 color: {pal.text_muted};
                 font-size: 12.5px;
                 font-weight: 500;
@@ -216,9 +216,9 @@ class _ActionPill(QFrame):
         row.setContentsMargins(8, 6, 8, 6)
         row.setSpacing(6)
 
-        copied_lbl = QLabel("Copied", self)
-        copied_lbl.setObjectName("CopiedLbl")
-        row.addWidget(copied_lbl)
+        ready_lbl = QLabel("Ready", self)
+        ready_lbl.setObjectName("ReadyLbl")
+        row.addWidget(ready_lbl)
 
         edit_btn = QPushButton(" Edit", self)
         edit_btn.setObjectName("EditBtn")
@@ -226,7 +226,7 @@ class _ActionPill(QFrame):
         edit_btn.setIconSize(QSize(18, 18))
         edit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         edit_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        edit_btn.setToolTip("Open in Snippie editor (E)")
+        edit_btn.setToolTip("Open in Snippie editor before copying (E)")
         edit_btn.clicked.connect(self.editClicked.emit)
         row.addWidget(edit_btn)
 
@@ -236,7 +236,7 @@ class _ActionPill(QFrame):
         save_btn.setIconSize(QSize(18, 18))
         save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         save_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        save_btn.setToolTip("Save snip as file (S / Ctrl+S)")
+        save_btn.setToolTip("Save snip as file & copy to clipboard (S / Ctrl+S)")
         save_btn.clicked.connect(self.saveClicked.emit)
         row.addWidget(save_btn)
 
@@ -246,7 +246,7 @@ class _ActionPill(QFrame):
         done_btn.setIconSize(QSize(18, 18))
         done_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         done_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        done_btn.setToolTip("Finish — already copied to clipboard (Enter / Esc)")
+        done_btn.setToolTip("Copy to clipboard & finish (Enter / Esc)")
         done_btn.clicked.connect(self.doneClicked.emit)
         row.addWidget(done_btn)
 
@@ -256,7 +256,7 @@ class _ActionPill(QFrame):
 class SnipOverlay(QWidget):
     """Fullscreen frozen-screen snipping overlay faithful to Windows 11 Win+Shift+S."""
 
-    readyForClipboard = pyqtSignal(QImage)
+    selectionPrepared = pyqtSignal(QImage)  # Warm RAM PNG pre-encode only (no clipboard write)
     captured = pyqtSignal(QImage, str)  # (image, action: "done" | "edit" | "save")
     cancelled = pyqtSignal()
 
@@ -495,10 +495,10 @@ class SnipOverlay(QWidget):
     def _present_captured_image(self, img: QImage, anchor_rect: QRectF) -> None:
         self._pending_image = img
         self._has_selection = True
-        self.readyForClipboard.emit(img)
         if not self._confirm_pill:
             self._commit_pending("done")
             return
+        self.selectionPrepared.emit(img)
         if self._mode in ("fullscreen", "window"):
             self._position_action_pill_below_bar()
         else:
@@ -527,12 +527,11 @@ class SnipOverlay(QWidget):
         img = self._capture.image
         if not self._confirm_pill:
             self._pending_image = img
-            self.readyForClipboard.emit(img)
             self._commit_pending("done")
             return
         self._pending_image = img
         self._has_selection = True
-        self.readyForClipboard.emit(img)
+        self.selectionPrepared.emit(img)
         self._position_action_pill_below_bar()
         self.update()
 

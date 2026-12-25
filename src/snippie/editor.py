@@ -21,6 +21,7 @@ from PyQt6.QtGui import (
     QWheelEvent,
 )
 from PyQt6.QtWidgets import (
+    QApplication,
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
@@ -37,8 +38,10 @@ from PyQt6.QtWidgets import (
 
 from .canvas import MarkupCanvas, StrokeItem
 from .clipboard import (
+    copy_image_if_changed,
     copy_image_to_clipboard,
-    copy_image_to_clipboard_async,
+    copy_text_to_clipboard,
+    preencode_image_async,
     save_image_with_dialog,
 )
 from .config import load_config, runtime_dir, save_config
@@ -67,6 +70,11 @@ class SnipEditorWindow(QMainWindow):
         self._ocr_proc: QProcess | None = None
         self._ocr_tmp: Path | None = None
         self._auto_fit: bool = True
+        self._clipboard_dirty: bool = False
+        self._has_edits: bool = False
+        self._armed_for_leave: bool = False
+        self._in_modal_dialog: bool = False
+        self._cached_flat: QImage | None = None
 
         self.setWindowTitle("Snippie")
         self.resize(1060, 700)
@@ -76,13 +84,19 @@ class SnipEditorWindow(QMainWindow):
         self._has_paint_net = self._paint_net_bin.exists()
         self._has_tesseract = bool(shutil.which("tesseract"))
 
-        self._autocopy_timer = QTimer(self)
-        self._autocopy_timer.setSingleShot(True)
-        self._autocopy_timer.setInterval(220)
-        self._autocopy_timer.timeout.connect(self._flush_auto_copy)
+        # Silently pre-encode flattened PNG in RAM while idle (never writes to clipboard!)
+        # Actual clipboard push happens ONCE when leaving/closing Snippie (zero history spam).
+        self._preencode_timer = QTimer(self)
+        self._preencode_timer.setSingleShot(True)
+        self._preencode_timer.setInterval(350)
+        self._preencode_timer.timeout.connect(self._preencode_current)
 
         self._build_ui()
         self._apply_theme()
+
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.applicationStateChanged.connect(self._on_app_state_changed)
 
         QShortcut(QKeySequence.StandardKey.Copy, self, self._copy_current)
         QShortcut(QKeySequence.StandardKey.Save, self, self._save_as)
@@ -623,31 +637,68 @@ class SnipEditorWindow(QMainWindow):
             self._outline_btn.setIcon(make_icon("none_circle", pal.text_muted, 19))
         self._outline_btn.setIconSize(QSize(19, 19))
 
-    def load_image(self, img: QImage) -> None:
+    def load_image(self, img: QImage, *, already_copied: bool = True) -> None:
         self._dismiss_popovers()
+        self._preencode_timer.stop()
         self.refresh_theme()
         self._welcome.setVisible(False)
         self._scroll.setVisible(True)
         self._ocr_drawer.setVisible(False)
         self._canvas.set_image(img)
         self._auto_fit = True
+        self._cached_flat = None
+        self._has_edits = False
+        self._clipboard_dirty = not already_copied
+        self._armed_for_leave = False
+        if self._clipboard_dirty:
+            preencode_image_async(img)
         self._set_tool("pen" if self._active_tool in ("crop", "none") else self._active_tool)
         QTimer.singleShot(0, self._fit_zoom)
-        self._status_left.setText(f"{img.width()} × {img.height()} px")
         self._update_buttons()
 
     def load_file(self, path: str | Path) -> bool:
         img = QImage(str(path))
         if img.isNull():
             return False
-        self.load_image(img)
+        self.load_image(img, already_copied=True)
         return True
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self.isActiveWindow():
+            self._armed_for_leave = True
+        else:
+            QTimer.singleShot(250, self._arm_leave)
+
+    def _arm_leave(self) -> None:
+        if self.isVisible():
+            self._armed_for_leave = True
+
+    def _on_app_state_changed(self, state: Qt.ApplicationState) -> None:
+        if not self.isVisible():
+            return
+        if state == Qt.ApplicationState.ApplicationActive:
+            self._armed_for_leave = True
+            return
+        if not self._armed_for_leave or self._in_modal_dialog:
+            return
+        if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return
+        self._flush_auto_copy()
+
+    def changeEvent(self, event: QEvent) -> None:
+        et = event.type()
+        if et == QEvent.Type.WindowActivate:
+            self._armed_for_leave = True
+        elif et == QEvent.Type.WindowStateChange:
+            if self._armed_for_leave and self.isMinimized() and not self._in_modal_dialog:
+                self._flush_auto_copy()
+        super().changeEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._dismiss_popovers()
-        if self._autocopy_timer.isActive():
-            self._autocopy_timer.stop()
-            self._flush_auto_copy()
+        self._preencode_timer.stop()
+        self._flush_auto_copy()
         if self._active_tool == "crop":
             self._cancel_crop()
         self._ocr_drawer.setVisible(False)
@@ -677,7 +728,8 @@ class SnipEditorWindow(QMainWindow):
             self._status_right.setText("")
             return
         sz = self._canvas.image_size()
-        self._status_left.setText(f"{sz.width()} × {sz.height()} px")
+        suffix = " · Auto-copies on leave" if (self._clipboard_dirty and load_config().get("auto_copy_edits", True)) else ""
+        self._status_left.setText(f"{sz.width()} × {sz.height()} px{suffix}")
         z = zoom if zoom is not None else self._canvas._zoom
         self._status_right.setText(f"{int(round(z * 100))}%")
 
@@ -769,22 +821,43 @@ class SnipEditorWindow(QMainWindow):
         self._canvas.redo()
 
     def _on_canvas_mutated(self) -> None:
+        self._has_edits = True
+        self._clipboard_dirty = True
+        self._cached_flat = None
         if load_config().get("auto_copy_edits", True) and self._canvas.has_image():
-            self._autocopy_timer.start()
+            self._preencode_timer.start()
+        self._update_status()
 
-    def _flush_auto_copy(self) -> None:
-        if not self._canvas.has_image():
+    def _preencode_current(self) -> None:
+        if not self._canvas.has_image() or not self._clipboard_dirty:
             return
         img = self._canvas.render_flattened()
-        copy_image_to_clipboard_async(img)
-        self._status_left.setText(f"Edits copied to clipboard ({img.width()} × {img.height()} px)")
+        self._cached_flat = img
+        preencode_image_async(img)
+
+    def _flush_auto_copy(self) -> None:
+        self._preencode_timer.stop()
+        if not self._canvas.has_image() or not self._clipboard_dirty:
+            return
+        if not load_config().get("auto_copy_edits", True):
+            return
+        img = self._cached_flat if self._cached_flat is not None else self._canvas.render_flattened()
+        self._cached_flat = img
+        _, copied = copy_image_if_changed(img, force=False)
+        self._clipboard_dirty = False
+        if copied:
+            self._status_left.setText(f"Copied to clipboard ({img.width()} × {img.height()} px)")
+        else:
+            self._update_status()
 
     def _copy_current(self) -> None:
         if not self._canvas.has_image():
             return
-        self._autocopy_timer.stop()
-        img = self._canvas.render_flattened()
-        copy_image_to_clipboard(img)
+        self._preencode_timer.stop()
+        img = self._cached_flat if self._cached_flat is not None else self._canvas.render_flattened()
+        self._cached_flat = img
+        copy_image_to_clipboard(img, force=True)
+        self._clipboard_dirty = False
         self._copy_btn.setIcon(make_icon("check", self._pal.accent, 23))
         self._status_left.setText(f"Copied to clipboard ({img.width()} × {img.height()} px)")
         QTimer.singleShot(1400, self._restore_copy_icon)
@@ -796,10 +869,15 @@ class SnipEditorWindow(QMainWindow):
     def _save_as(self) -> None:
         if not self._canvas.has_image():
             return
-        self.save_image_dialog(self._canvas.render_flattened())
+        img = self._cached_flat if self._cached_flat is not None else self._canvas.render_flattened()
+        self.save_image_dialog(img)
 
     def save_image_dialog(self, img: QImage) -> None:
-        ok, final_path = save_image_with_dialog(img, parent=self)
+        self._in_modal_dialog = True
+        try:
+            ok, final_path = save_image_with_dialog(img, parent=self)
+        finally:
+            self._in_modal_dialog = False
         if final_path is None:
             return
         if ok:
@@ -813,14 +891,17 @@ class SnipEditorWindow(QMainWindow):
         rdir = runtime_dir()
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:18]
         handoff = rdir / f"snip_handoff_{stamp}.png"
-        img = self._canvas.render_flattened()
+        img = self._cached_flat if self._cached_flat is not None else self._canvas.render_flattened()
+        self._cached_flat = img
         img.save(str(handoff), "PNG")
         for stale in sorted(rdir.glob("snip_handoff_*.png"))[:-10]:
             try:
                 stale.unlink(missing_ok=True)
             except OSError:
                 pass
-        copy_image_to_clipboard(img)
+        if self._clipboard_dirty:
+            copy_image_if_changed(img, force=False)
+            self._clipboard_dirty = False
         cmd = [str(self._paint_net_bin), str(handoff)] if (not force_xdg and self._has_paint_net) else ["xdg-open", str(handoff)]
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         self._status_left.setText("Opened in Paint.NET" if (not force_xdg and self._has_paint_net) else "Opened in default image app")
@@ -861,23 +942,17 @@ class SnipEditorWindow(QMainWindow):
         txt = self._ocr_text.toPlainText()
         if not txt:
             return
-        wl_copy = shutil.which("wl-copy")
-        if wl_copy:
-            try:
-                proc = subprocess.Popen([wl_copy], stdin=subprocess.PIPE, start_new_session=True)
-                assert proc.stdin is not None
-                proc.stdin.write(txt.encode("utf-8"))
-                proc.stdin.close()
-            except Exception:
-                pass
-        else:
-            cb = QGuiApplication.clipboard()
-            if cb is not None:
-                cb.setText(txt)
+        copy_text_to_clipboard(txt)
         self._status_left.setText("Extracted text copied to clipboard")
 
     def _trigger_new(self) -> None:
         self._dismiss_popovers()
+        # Preserve finished edits on clipboard before retaking; skip unedited draft
+        if self._clipboard_dirty and self._has_edits:
+            self._flush_auto_copy()
+        else:
+            self._preencode_timer.stop()
+            self._clipboard_dirty = False
         self.hide()
         QTimer.singleShot(180, lambda: self.newSnipRequested.emit(self._selected_delay, self._selected_mode))
 
@@ -893,7 +968,7 @@ class SnipEditorWindow(QMainWindow):
             menu.addAction(act)
 
         add_toggle("Show Edit / Done bar after snip", "confirm_pill_after_snip", True)
-        add_toggle("Auto-copy edits to clipboard", "auto_copy_edits", True)
+        add_toggle("Auto-copy edits on switch / close", "auto_copy_edits", True)
         add_toggle("Show notification after snip", "show_toast", False)
         add_toggle("Open editor automatically after snip", "open_editor_after_snip", False)
         add_toggle("Auto-save snips to Pictures/Screenshots", "auto_save", False)

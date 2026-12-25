@@ -19,10 +19,11 @@ from .capture import capture_active_window, capture_workspace, capture_workspace
 from .clipboard import (
     auto_save_image,
     copy_image_to_clipboard,
-    copy_image_to_clipboard_async,
+    preencode_image_async,
     save_image_with_dialog,
     save_path_with_dialog,
-    wait_clipboard_ready,
+    start_clipboard_publisher,
+    stop_clipboard_publisher,
 )
 from .config import APP_NAME, load_config, socket_path
 from .editor import SnipEditorWindow
@@ -187,13 +188,14 @@ class SnipperDaemon(QObject):
         overlay = SnipOverlay(cap, windows=windows, initial_mode=mode, confirm_pill=confirm_pill)
         self._overlay = overlay
 
-        def on_ready_for_clipboard(img: QImage) -> None:
-            copy_image_to_clipboard_async(img)
+        def on_selection_prepared(img: QImage) -> None:
+            # Pre-encode PNG in RAM only (no Wayland clipboard write until commit!)
+            preencode_image_async(img)
 
         def on_captured(img: QImage, action: str) -> None:
             self._overlay = None
             eff_action = "edit" if return_to_editor else action
-            self._on_image_captured(img, action=eff_action, already_copied=True)
+            self._on_image_captured(img, action=eff_action)
 
         def on_cancelled() -> None:
             dismissed_by_focus_loss = bool(getattr(overlay, "_dismissed_by_focus_loss", False))
@@ -202,7 +204,7 @@ class SnipperDaemon(QObject):
                 self._editor.show()
                 self._editor.activateWindow()
 
-        overlay.readyForClipboard.connect(on_ready_for_clipboard)
+        overlay.selectionPrepared.connect(on_selection_prepared)
         overlay.captured.connect(on_captured)
         overlay.cancelled.connect(on_cancelled)
         overlay.showFullScreen()
@@ -210,26 +212,35 @@ class SnipperDaemon(QObject):
     def capture_fullscreen_now(self) -> None:
         cfg = load_config()
         cap = capture_workspace(include_cursor=bool(cfg.get("include_cursor", False)))
-        self._on_image_captured(cap.image, action="done", already_copied=False)
+        self._on_image_captured(cap.image, action="done")
 
     def capture_active_window_now(self) -> None:
         cfg = load_config()
         cap = capture_active_window(include_cursor=bool(cfg.get("include_cursor", False)))
-        self._on_image_captured(cap.image, action="done", already_copied=False)
+        self._on_image_captured(cap.image, action="done")
 
-    def _on_image_captured(self, img: QImage, action: str = "done", already_copied: bool = False) -> None:
+    def _on_image_captured(self, img: QImage, action: str = "done") -> None:
         cfg = load_config()
-        cache_path = wait_clipboard_ready() if already_copied else copy_image_to_clipboard(img)
+        will_edit = action == "edit" or bool(cfg.get("open_editor_after_snip", False))
+
+        if will_edit:
+            auto_save_image(img, cfg=cfg)
+            if cfg.get("auto_copy_edits", True):
+                # Defer clipboard write to editor (copy-on-leave/close) so Klippie isn't spammed with raw draft
+                preencode_image_async(img)
+                self.open_editor(image=img, already_copied=False)
+            else:
+                copy_image_to_clipboard(img, force=True)
+                self.open_editor(image=img, already_copied=True)
+            return
+
+        cache_path = copy_image_to_clipboard(img, force=True)
 
         if action != "save":
             auto_save_image(img, cfg=cfg)
 
         if action == "save":
             QTimer.singleShot(0, lambda i=img, c=cfg: save_image_with_dialog(i, cfg=c))
-            return
-
-        if action == "edit" or cfg.get("open_editor_after_snip", False):
-            self.open_editor(image=img)
             return
 
         if cfg.get("show_toast", False):
@@ -244,11 +255,11 @@ class SnipperDaemon(QObject):
             self._editor = ed
         return self._editor
 
-    def open_editor(self, image: QImage | None = None, path: str | None = None) -> None:
+    def open_editor(self, image: QImage | None = None, path: str | None = None, already_copied: bool = True) -> None:
         ed = self._ensure_editor()
         ed.refresh_theme()
         if image is not None and not image.isNull():
-            ed.load_image(image)
+            ed.load_image(image, already_copied=already_copied)
         elif path:
             ed.load_file(path)
         if ed.windowState() & Qt.WindowState.WindowMinimized:
@@ -293,10 +304,12 @@ def run_daemon() -> int:
 
     sig_notifier.activated.connect(_on_unix_signal)
 
+    start_clipboard_publisher()
     _daemon = SnipperDaemon(app)
     try:
         return app.exec()
     finally:
+        stop_clipboard_publisher()
         signal.set_wakeup_fd(-1)
         sig_r.close()
         sig_w.close()
